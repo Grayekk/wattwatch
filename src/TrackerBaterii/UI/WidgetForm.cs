@@ -22,10 +22,11 @@ public sealed class WidgetForm : Form
         public Font Name { get; } = new(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
         public Font Sub { get; } = new(FluentMenu.UiFamily, 11.5f * s, GraphicsUnit.Pixel);
         public Font Pct { get; } = new(FluentMenu.UiFamily, 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        public Font Mini { get; } = new(FluentMenu.UiFamily, 15f * s, FontStyle.Bold, GraphicsUnit.Pixel);
 
         public void Dispose()
         {
-            Glyph.Dispose(); Bolt.Dispose(); Name.Dispose(); Sub.Dispose(); Pct.Dispose();
+            Glyph.Dispose(); Bolt.Dispose(); Name.Dispose(); Sub.Dispose(); Pct.Dispose(); Mini.Dispose();
         }
     }
 
@@ -45,7 +46,7 @@ public sealed class WidgetForm : Form
         AccessibleName = "Tracker Baterii – poziomy baterii";
 
         ApplyTheme();
-        ApplySize();
+        ApplySettings();
         PlaceInitially();
 
         MouseDown += OnDrag;
@@ -94,11 +95,77 @@ public sealed class WidgetForm : Form
         DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
     }
 
-    public void SetTopMost(bool value) => TopMost = value;
+    /// <summary>Zawsze na wierzchu, przezroczystość i styl z ustawień.</summary>
+    public void ApplySettings()
+    {
+        TopMost = _settings.WidgetTopMost;
+        Opacity = 1.0 - Math.Clamp(_settings.WidgetTransparency, 0, 90) / 100.0;
+        ApplySize();
+        Invalidate();
+    }
+
+    /// <summary>Nowe odczyty – w trybie minimalnym szerokość zależy od tekstu.</summary>
+    public void DataChanged()
+    {
+        ApplySize();
+        Invalidate();
+    }
 
     private float S => DeviceDpi / 96f;
 
-    private void ApplySize() => ClientSize = new Size((int)(290 * S), (int)((8 + _slots.Count * 62) * S));
+    private bool Minimal => _settings.WidgetStyle == WidgetStyle.Minimal;
+
+    private void ApplySize()
+    {
+        Size size;
+        if (Minimal)
+        {
+            float s = S;
+            EnsureFonts(s);
+            float w = 2 * MinPad * s;
+            foreach (var slot in _slots)
+                w += MinIcon * s + MinGap * s + MeasurePct(slot).Width + (Charging(slot) ? MinBolt * s : 0);
+            w += (_slots.Count - 1) * MinBetween * s;
+            size = new Size((int)Math.Ceiling(w), (int)(36 * s));
+        }
+        else
+        {
+            size = new Size((int)(290 * S), (int)((8 + _slots.Count * 62) * S));
+        }
+        if (ClientSize != size)
+        {
+            // Rośnie w lewo, jeśli widget stoi przy prawej krawędzi ekranu.
+            var wa = Screen.FromControl(this).WorkingArea;
+            bool anchoredRight = Right >= wa.Right - 40;
+            int right = Right;
+            ClientSize = size;
+            if (anchoredRight && IsHandleCreated)
+                Left = right - Width;
+        }
+    }
+
+    private const float MinPad = 12, MinIcon = 20, MinGap = 6, MinBetween = 16, MinBolt = 13;
+
+    private static bool Charging(DeviceSlot slot) => slot.Reading is { State: DeviceState.Online, Charging: true };
+
+    private Size MeasurePct(DeviceSlot slot) =>
+        TextRenderer.MeasureText(PctText(slot), _fonts!.Mini, Size.Empty, TextFormatFlags.NoPadding);
+
+    private static string PctText(DeviceSlot slot)
+    {
+        var r = slot.Reading;
+        int? pct = r.State == DeviceState.Online ? r.Percent : slot.LastKnownPercent;
+        return pct is int v ? $"{v}%" : "–";
+    }
+
+    private void EnsureFonts(float s)
+    {
+        if (_fonts is null || Math.Abs(_fonts.Scale - s) > 0.01f)
+        {
+            _fonts?.Dispose();
+            _fonts = new Fonts(s);
+        }
+    }
 
     private void PlaceInitially()
     {
@@ -135,16 +202,18 @@ public sealed class WidgetForm : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         float s = S;
-        if (_fonts is null || Math.Abs(_fonts.Scale - s) > 0.01f)
-        {
-            _fonts?.Dispose();
-            _fonts = new Fonts(s);
-        }
-        var f = _fonts;
+        EnsureFonts(s);
+        var f = _fonts!;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+
+        if (Minimal)
+        {
+            PaintMinimal(g, f, s, flags);
+            return;
+        }
 
         float y = 4 * s;
         foreach (var slot in _slots)
@@ -202,6 +271,39 @@ public sealed class WidgetForm : Form
             }
 
             y += 62 * s;
+        }
+    }
+
+    /// <summary>Tryb minimalny: [sylwetka myszy] 29%   [sylwetka słuchawek] 48%.</summary>
+    private void PaintMinimal(Graphics g, Fonts f, float s, TextFormatFlags flags)
+    {
+        float x = MinPad * s;
+        float h = ClientSize.Height;
+        foreach (var slot in _slots)
+        {
+            var r = slot.Reading;
+            bool online = r.State == DeviceState.Online;
+            int? pct = online ? r.Percent : slot.LastKnownPercent;
+
+            float icon = MinIcon * s;
+            var fill = !online ? _p.Disabled : _p.Level(pct ?? 0, r.Charging);
+            var outline = !online ? _p.Disabled : !r.Charging && pct <= 15 ? _p.Danger : _p.Text;
+            TrayIconRenderer.DrawSilhouette(g, slot.Provider.Kind, pct ?? 0, fill, outline,
+                Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(x, (h - icon) / 2, icon, icon));
+            x += icon + MinGap * s;
+
+            if (Charging(slot))
+            {
+                var bs = TextRenderer.MeasureText(g, Glyphs.Bolt, f.Bolt, Size.Empty, flags);
+                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)x, (int)((h - bs.Height) / 2)), _p.AccentText, flags);
+                x += MinBolt * s;
+            }
+
+            string text = PctText(slot);
+            var size = TextRenderer.MeasureText(g, text, f.Mini, Size.Empty, flags);
+            Color c = !online ? _p.Disabled : r.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
+            TextRenderer.DrawText(g, text, f.Mini, new Point((int)x, (int)((h - size.Height) / 2)), c, flags);
+            x += size.Width + MinBetween * s;
         }
     }
 

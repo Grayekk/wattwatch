@@ -9,28 +9,28 @@ na pasku zadań Windows – obok zegara – oraz w małym widgecie na pulpicie.
 
 <p align="center">
   <img src="docs/menu.png" alt="Menu aplikacji: karty urządzeń z procentem i przełączniki ustawień">
-  &nbsp;&nbsp;
-  <img src="docs/widget.png" alt="Widget na pulpicie">
 </p>
 
 ## Funkcje
 
-- **Dwie ikonki obok zegara** – osobno mysz i słuchawki, z paskiem poziomu na dole.
-  Trzy style do wyboru (*Ikony na pasku zadań* w menu), żeby od razu było widać, która ikonka jest która:
+- **Dwie ikonki obok zegara** – osobno mysz i słuchawki. Dwa style do wyboru (*Ikony na pasku zadań* w menu):
 
-  <img src="docs/tray-icons.png" width="420" alt="Style ikon: sam procent, procent z symbolem urządzenia, sam symbol">
+  <img src="docs/tray-icons.png" width="420" alt="Style ikon: procent z paskiem oraz sylwetka urządzenia wypełniona jak bateria">
 
-  | Wiersz | Styl | Kiedy |
+  | Wiersz | Styl | |
   |---|---|---|
-  | 1 | **Sam procent** | najczytelniejsza liczba |
-  | 2 | **Procent z symbolem** | mały symbol myszy / słuchawek nad liczbą |
-  | 3 | **Symbol urządzenia** | od razu widać co jest czym, procent w dymku po najechaniu |
+  | 1 | **Procent** | liczba + pasek poziomu |
+  | 2 | **Ikona urządzenia** | sylwetka myszy / słuchawek wypełniona jak bateria – od razu widać, co jest czym; procent w dymku |
 
-  Kolory: zielony / pomarańczowy (≤ 35%) / czerwony (≤ 15%), zielona cyfra = ładowanie, szara = urządzenie
-  wyłączone (ostatni znany poziom). Dymek zawsze zaczyna się od „Mysz:” / „Słuchawki:”.
+  Kolory: zielony / pomarańczowy (≤ 35%) / czerwony (≤ 15% – wtedy czerwony jest cały kontur), zielony = ładowanie,
+  szary = urządzenie wyłączone (ostatni znany poziom). Dymek zawsze zaczyna się od „Mysz:” / „Słuchawki:”.
 - **Menu w stylu Windows 11** – lewy lub prawy klik na ikonkę: karty obu urządzeń (procent, stan słownie,
   pasek), przełączniki ustawień, motyw jasny/ciemny jak w systemie.
-- **Widget na pulpicie** – przeciągalny, może być zawsze na wierzchu.
+- **Widget na pulpicie** – przeciągalny, opcjonalnie zawsze na wierzchu, z przezroczystością 0–50%
+  i dwoma stylami (*Wygląd widgetu* w menu):
+
+  <img src="docs/widget.png" alt="Widget pełny"> &nbsp; <img src="docs/widget-minimal.png" alt="Widget minimalny: ikona myszy 72%, ikona słuchawek 18% (ładowanie)">
+
 - **Odświeżanie** co 30 s, 1, 2, 5, 15, 30, 45 minut albo co godzinę.
 - **Powiadomienie o niskiej baterii** (przy 15%) i **autostart z Windows**.
 - Działa **bez Logitech G HUB i bez Razer Synapse** (i nie przeszkadza im).

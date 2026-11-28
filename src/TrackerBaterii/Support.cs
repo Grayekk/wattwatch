@@ -39,10 +39,18 @@ public enum TrayIconStyle
 {
     /// <summary>Sama liczba procent z paskiem.</summary>
     Percent,
-    /// <summary>Mały symbol urządzenia nad liczbą.</summary>
+    /// <summary>Wycofany (nieczytelny przy 16 px) – przy wczytaniu zamieniany na <see cref="Symbol"/>.</summary>
     PercentWithSymbol,
-    /// <summary>Duży symbol urządzenia z paskiem (procent w dymku).</summary>
+    /// <summary>Sylwetka urządzenia wypełniona wg poziomu baterii (procent w dymku).</summary>
     Symbol,
+}
+
+public enum WidgetStyle
+{
+    /// <summary>Nazwy, stan słownie i paski.</summary>
+    Full,
+    /// <summary>Tylko sylwetka urządzenia i procent.</summary>
+    Minimal,
 }
 
 public sealed class Settings
@@ -59,6 +67,12 @@ public sealed class Settings
     public bool ShowHeadsetIcon { get; set; } = true;
     public bool ShowWidget { get; set; }
     public bool WidgetTopMost { get; set; } = true;
+    public WidgetStyle WidgetStyle { get; set; } = WidgetStyle.Full;
+
+    /// <summary>Przezroczystość widgetu w procentach (0 = nieprzezroczysty).</summary>
+    public int WidgetTransparency { get; set; }
+
+    public static readonly int[] TransparencyOptions = [0, 10, 20, 30, 40, 50];
     public int? WidgetX { get; set; }
     public int? WidgetY { get; set; }
     public bool LowBatteryNotifications { get; set; } = true;
@@ -80,7 +94,13 @@ public sealed class Settings
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new Settings();
+            {
+                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new Settings();
+                if (s.IconStyle == TrayIconStyle.PercentWithSymbol)
+                    s.IconStyle = TrayIconStyle.Symbol;
+                s.WidgetTransparency = Math.Clamp(s.WidgetTransparency, 0, 50);
+                return s;
+            }
         }
         catch (Exception ex)
         {

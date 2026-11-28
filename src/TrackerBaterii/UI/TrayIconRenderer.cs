@@ -50,36 +50,27 @@ public static class TrayIconRenderer
             : percent <= 15 ? Theme.LevelColor(percent.Value, false)
             : baseText;
 
+        if (style != TrayIconStyle.Percent)
+        {
+            // Sylwetka urządzenia wypełniona jak bateria – bez osobnego paska.
+            var fill = !online ? Color.FromArgb(150, 150, 150) : Theme.LevelColor(percent ?? 0, reading.Charging);
+            // Niski poziom: czerwony cały kontur – sam pasek wypełnienia byłby za mały, by go zauważyć.
+            var outline = !online ? Color.FromArgb(160, baseText)
+                : !reading.Charging && percent <= 15 ? Theme.LevelColor(percent.Value, false)
+                : baseText;
+            DrawSilhouette(g, kind, percent ?? 0, fill, outline,
+                Color.FromArgb(lightTaskbar ? 50 : 90, baseText), new RectangleF(0, 0, size, size));
+            return bmp;
+        }
+
         float barH = Math.Max(2f, MathF.Round(2 * u));
         float gap = Math.Max(1f, MathF.Round(u));
         float contentH = size - barH - gap;
-        string glyph = kind == DeviceKind.Mouse ? Glyphs.Mouse : Glyphs.Headset;
 
-        using var brush = new SolidBrush(textColor);
-        switch (style)
+        using (var brush = new SolidBrush(textColor))
         {
-            case TrayIconStyle.Symbol:
-                FillFitted(g, brush, glyph, Glyphs.Family, FontStyle.Regular, new RectangleF(u, 0, size - 2 * u, contentH));
-                break;
-
-            case TrayIconStyle.PercentWithSymbol:
-            {
-                float symH = MathF.Round(5 * u);
-                var symColor = Color.FromArgb(online ? 230 : 150, baseText);
-                using var symBrush = new SolidBrush(symColor);
-                FillFitted(g, symBrush, glyph, Glyphs.Family, FontStyle.Regular, new RectangleF(0, 0, size, symH));
-                float maxW = text.Length == 1 ? size * 0.6f : size;
-                FillFitted(g, brush, text, NumberFamily, FontStyle.Bold,
-                    new RectangleF((size - maxW) / 2, symH + gap, maxW, contentH - symH - gap));
-                break;
-            }
-
-            default:
-            {
-                float maxW = text.Length == 1 ? size * 0.6f : size;
-                FillFitted(g, brush, text, NumberFamily, FontStyle.Bold, new RectangleF((size - maxW) / 2, 0, maxW, contentH));
-                break;
-            }
+            float maxW = text.Length == 1 ? size * 0.6f : size;
+            FillFitted(g, brush, text, NumberFamily, FontStyle.Bold, new RectangleF((size - maxW) / 2, 0, maxW, contentH));
         }
 
         // Pasek poziomu
@@ -93,6 +84,59 @@ public static class TrayIconRenderer
         }
 
         return bmp;
+    }
+
+    /// <summary>
+    /// Pełna sylwetka myszy / słuchawek zaprojektowana pod 16 px (grube kontury, bez cienkich glifów).
+    /// Wnętrze wypełnia się od dołu proporcjonalnie do poziomu baterii.
+    /// </summary>
+    public static void DrawSilhouette(Graphics g, DeviceKind kind, int percent, Color fill, Color outline, Color empty, RectangleF box)
+    {
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.TranslateTransform(box.X, box.Y);
+        float u = Math.Min(box.Width, box.Height) / 16f;
+        g.ScaleTransform(u, u);
+        g.TranslateTransform((box.Width / u - 16) / 2, (box.Height / u - 16) / 2);
+
+        if (kind == DeviceKind.Mouse)
+        {
+            var body = new RectangleF(3.5f, 0.5f, 9, 15);
+            using var path = UI.FluentMenu.RoundedPath(body, 4.5f);
+            FillLevel(g, path, body, percent, fill, empty);
+            using var pen = new Pen(outline, 1.4f);
+            g.DrawPath(pen, path);
+            g.DrawLine(pen, 8f, 1f, 8f, 5.5f); // podział przycisków
+        }
+        else
+        {
+            using (var band = new Pen(outline, 1.8f))
+                g.DrawArc(band, 1.5f, 1f, 13, 13, 180, 180);
+            foreach (float x in new[] { 0.5f, 10.5f })
+            {
+                var cup = new RectangleF(x, 7.5f, 5, 8);
+                using var path = UI.FluentMenu.RoundedPath(cup, 1.8f);
+                FillLevel(g, path, cup, percent, fill, empty);
+                using var pen = new Pen(outline, 1.2f);
+                g.DrawPath(pen, path);
+            }
+        }
+        g.Restore(state);
+    }
+
+    private static void FillLevel(Graphics g, GraphicsPath shape, RectangleF r, int percent, Color fill, Color empty)
+    {
+        using (var eb = new SolidBrush(empty))
+            g.FillPath(eb, shape);
+        if (percent <= 0)
+            return;
+        float h = r.Height * Math.Clamp(percent, 0, 100) / 100f;
+        var clip = g.Clip;
+        g.SetClip(shape, CombineMode.Intersect);
+        using (var fb = new SolidBrush(fill))
+            g.FillRectangle(fb, r.X, r.Bottom - h, r.Width, h);
+        g.Clip = clip;
     }
 
     /// <summary>Wypełnia tekst przeskalowany (proporcjonalnie) tak, by zajął jak najwięcej z prostokąta.</summary>
