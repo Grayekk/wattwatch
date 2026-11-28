@@ -894,10 +894,18 @@ public sealed class TrayApp : ApplicationContext
 
     private static Icon? _appIconCache;
 
-    private static Icon AppIcon => _appIconCache ??=
-        Icon.ExtractAssociatedIcon(Environment.ProcessPath!) is { } ic
-            ? new Icon(ic, SystemInformation.SmallIconSize)
-            : SystemIcons.Application;
+    /// <summary>
+    /// Logo WattWatch (błyskawica) – pokazywane, gdy nie ma żadnego włączonego urządzenia.
+    /// Wczytywane z wbudowanego app.ico w dokładnym rozmiarze ikony paska (ostre, bez skalowania).
+    /// </summary>
+    private static Icon AppIcon => _appIconCache ??= LoadAppIcon();
+
+    private static Icon LoadAppIcon()
+    {
+        int size = TrayIconRenderer.IconSize;
+        using var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("WattWatch.app.ico");
+        return stream is null ? SystemIcons.Application : new Icon(stream, size, size);
+    }
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
