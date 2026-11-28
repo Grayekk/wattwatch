@@ -3,8 +3,8 @@
 <h1 align="center">WattWatch</h1>
 
 <p align="center">
-  <b>Bateria myszy i słuchawek obok zegara w Windows</b><br>
-  <i>Mouse & headset battery right next to the Windows clock</i>
+  <b>Bateria myszy, słuchawek, klawiatury i pada obok zegara w Windows</b><br>
+  <i>Mouse, headset, keyboard & controller battery right next to the Windows clock</i>
 </p>
 
 <p align="center">
@@ -26,20 +26,23 @@
 
 ## 🇵🇱 Polski
 
-**WattWatch** pokazuje procent baterii myszy **Logitech G Pro X Superlight 2** i słuchawek
-**Razer BlackShark V2 Pro (2023)** na pasku zadań – obok zegara – oraz w małym widgecie na pulpicie.
-Działa **bez Logitech G HUB i bez Razer Synapse**, nie łączy się z internetem i zajmuje ~13 MB pamięci.
+**WattWatch** pokazuje procent baterii Twoich urządzeń bezprzewodowych na pasku zadań – obok zegara –
+oraz w małym widgecie na pulpicie: **myszy i klawiatury Logitech i Razer, słuchawki Razer i Logitech G,
+pady Xbox oraz wszystko na Bluetooth**, czego baterię zna Windows (np. słuchawki douszne).
+Urządzenia **wykrywają się same** – widzisz to, co masz włączone. Działa **bez G HUB i Synapse**,
+nie łączy się z internetem i zajmuje ~15 MB pamięci.
 
 ### ✨ Funkcje
 
-**Ikony obok zegara** – osobno mysz i słuchawki, w jednym z dwóch stylów:
+**Ikony obok zegara** – osobna dla każdego włączonego urządzenia; wyłączone znikają same (można to zmienić).
+Do wyboru dwa style:
 
 <img src="docs/tray-icons.png" width="400" alt="Górny rząd: procent z paskiem. Dolny rząd: sylwetka myszy i słuchawek wypełniona jak bateria">
 
 | Styl | Wygląd |
 |---|---|
 | **Procent** | liczba + pasek poziomu |
-| **Ikona urządzenia** | sylwetka myszy / słuchawek wypełniona jak bateria – od razu widać, co jest czym |
+| **Ikona urządzenia** | sylwetka myszy / klawiatury / słuchawek / pada wypełniona jak bateria – od razu widać, co jest czym |
 
 🟢 dużo · 🟠 ≤ 35% · 🔴 ≤ 15% (czerwony cały kontur) · zielona liczba = ładowanie · szara = urządzenie wyłączone (ostatni znany poziom).
 Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
@@ -53,6 +56,7 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 - **blokada położenia**, żeby go przypadkiem nie przesunąć.
 
 **Do tego:**
+- **Urządzenia** w menu: przełącznik dla każdego wykrytego urządzenia (pokaż / ukryj), „Ukrywaj wyłączone urządzenia”,
 - menu w stylu Windows 11 (lewy lub prawy klik na ikonę), jasny / ciemny motyw jak w systemie,
 - odświeżanie co 30 s, 1, 2, 5, 15, 30, 45 min albo co godzinę,
 - powiadomienie o niskiej baterii, autostart z Windows,
@@ -74,14 +78,20 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 
 ### 🎧 Obsługiwane urządzenia
 
-| Urządzenie | Połączenie | Protokół |
-|---|---|---|
-| Logitech G Pro X Superlight 2 | odbiornik LIGHTSPEED (`046D:C54D`) lub kabel | HID++ 2.0 – Unified Battery `0x1004` |
-| Inne myszy Logitech z HID++ 2.0 | LIGHTSPEED / Unifying / kabel | `0x1004` lub Battery Status `0x1000` |
-| Razer BlackShark V2 Pro (2023) | odbiornik 2.4 GHz (`1532:0555`) | protokół „PA” (raporty 64 B) |
+| Urządzenia | Połączenie | Jak | Sprawdzone |
+|---|---|---|---|
+| **Logitech** – myszy i klawiatury (G Pro X Superlight 2, G502 X, MX…) | LIGHTSPEED / Unifying / Bolt / kabel | HID++ 2.0: `0x1004`, `0x1000`, `0x1001` | ✅ Superlight 2 |
+| **Logitech G** – słuchawki (G733, G PRO X / X 2, G933/G935, G533…) | odbiornik | HID++ `0x1F20` | – |
+| **Razer** – słuchawki BlackShark V2 Pro (2023) | odbiornik 2.4 GHz | protokół „PA” | ✅ |
+| **Razer** – myszy i klawiatury bezprzewodowe (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow…) | HyperSpeed / dock / kabel | raport 90 B (`0x07:0x80`), ~90 modeli z OpenRazer | – |
+| **Pady Xbox** (Series X\|S, One, Elite) | Xbox Wireless Adapter / USB | XInput – 4 poziomy (≈) | – |
+| **Bluetooth** – słuchawki, douszne, myszy, klawiatury, pady | Bluetooth | poziom, który pokazuje Windows | ✅ QCY MeloBuds N70 |
 
-Uśpiona mysz odpowiada po ~1 s (odbiornik musi ją wybudzić) – WattWatch na to czeka. Wyłączone urządzenie
-pokazuje ostatni znany poziom na szaro, a odczyt jest ponawiany coraz rzadziej.
+„–” = zaimplementowane według dokumentacji i sprawdzonych projektów (OpenRazer, Solaar, HeadsetControl, HaloBattery),
+ale bez testu na prawdziwym urządzeniu. Masz takie? Zgłoś w Issues, czy działa.
+
+Uśpiona mysz Logitech odpowiada po ~1 s (odbiornik musi ją wybudzić) – WattWatch na to czeka.
+Mysz na kablu jest rozpoznawana jako to samo urządzenie co przez odbiornik.
 
 ### 🔒 Prywatność
 
@@ -115,18 +125,19 @@ Nowe urządzenie = klasa implementująca `IBatteryProvider` + dopisanie jej w `T
 
 ## 🇬🇧 English
 
-**WattWatch** shows the battery level of a **Logitech G Pro X Superlight 2** mouse and a
-**Razer BlackShark V2 Pro (2023)** headset in the Windows taskbar – right next to the clock – and in a small desktop widget.
-It works **without Logitech G HUB or Razer Synapse**, never goes online and uses ~13 MB of memory.
+**WattWatch** shows the battery level of your wireless gear in the Windows taskbar – right next to the clock – and in a
+small desktop widget: **Logitech and Razer mice and keyboards, Razer and Logitech G headsets, Xbox controllers and any
+Bluetooth device** whose battery Windows knows (e.g. earbuds). Devices are **detected automatically** – you see what's
+switched on. Works **without G HUB or Synapse**, never goes online, ~15 MB of memory.
 
 ### ✨ Features
 
-**Tray icons** – one for the mouse, one for the headset, in two styles:
+**Tray icons** – one per device that's switched on; devices that are off disappear (configurable). Two styles:
 
 | Style | Looks like |
 |---|---|
 | **Percentage** | number + level bar |
-| **Device icon** | mouse / headset silhouette filled like a battery – instantly tells which is which |
+| **Device icon** | mouse / keyboard / headset / controller silhouette filled like a battery – instantly tells which is which |
 
 🟢 plenty · 🟠 ≤ 35% · 🔴 ≤ 15% (whole outline turns red) · green number = charging · grey = device off (last known level).
 Hover for “Mouse: 72%” / “Headset: 49%”.
@@ -137,6 +148,7 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 - **position lock** so you don't move it by accident.
 
 **Also:**
+- **Devices** menu: show / hide each detected device, “Hide devices that are off”,
 - Windows 11–style menu (left or right click), follows the system light / dark theme,
 - refresh every 30 s, 1, 2, 5, 15, 30, 45 min or every hour,
 - low battery notifications, start with Windows,
@@ -158,11 +170,17 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 
 ### 🎧 Supported devices
 
-| Device | Connection | Protocol |
-|---|---|---|
-| Logitech G Pro X Superlight 2 | LIGHTSPEED receiver (`046D:C54D`) or cable | HID++ 2.0 – Unified Battery `0x1004` |
-| Other Logitech mice with HID++ 2.0 | LIGHTSPEED / Unifying / cable | `0x1004` or Battery Status `0x1000` |
-| Razer BlackShark V2 Pro (2023) | 2.4 GHz receiver (`1532:0555`) | “PA” protocol (64-byte reports) |
+| Devices | Connection | How | Tested |
+|---|---|---|---|
+| **Logitech** mice & keyboards | LIGHTSPEED / Unifying / Bolt / cable | HID++ 2.0: `0x1004`, `0x1000`, `0x1001` | ✅ Superlight 2 |
+| **Logitech G** headsets (G733, G PRO X / X 2, G933/G935, G533…) | receiver | HID++ `0x1F20` | – |
+| **Razer** BlackShark V2 Pro (2023) headset | 2.4 GHz receiver | “PA” protocol | ✅ |
+| **Razer** wireless mice & keyboards (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow…) | HyperSpeed / dock / cable | 90-byte report (`0x07:0x80`), ~90 models from OpenRazer | – |
+| **Xbox controllers** (Series X\|S, One, Elite) | Xbox Wireless Adapter / USB | XInput – 4 levels (≈) | – |
+| **Bluetooth** headsets, earbuds, mice, keyboards, controllers | Bluetooth | the level Windows shows | ✅ QCY MeloBuds N70 |
+
+“–” = implemented from documentation and proven projects (OpenRazer, Solaar, HeadsetControl, HaloBattery), not yet
+tested on real hardware. Got one? Let us know in Issues.
 
 ### 🔒 Privacy
 
@@ -182,7 +200,8 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0):
 ## 🙏 Podziękowania / Credits
 
 - Razer “PA” frame format – reverse-engineered by the [OpenRazer](https://github.com/openrazer/openrazer) community (PR #2862).
-- Logitech HID++ – documented by the [Solaar](https://github.com/pwr-Solaar/Solaar) project.
+- Logitech HID++ – documented by the [Solaar](https://github.com/pwr-Solaar/Solaar) project; Logitech G headsets – [HeadsetControl](https://github.com/Sapd/HeadsetControl).
+- Razer mouse table and many device details – [HaloBattery](https://github.com/HeyOkay/HaloBattery).
 
 WattWatch nie jest powiązany z Logitech ani Razer · WattWatch is not affiliated with Logitech or Razer.
 Nazwy produktów należą do ich właścicieli · Product names belong to their respective owners.

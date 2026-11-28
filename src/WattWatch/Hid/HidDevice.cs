@@ -12,7 +12,8 @@ public sealed record HidDeviceInfo(
     ushort UsagePage,
     ushort Usage,
     int InputReportLength,
-    int OutputReportLength);
+    int OutputReportLength,
+    int FeatureReportLength = 0);
 
 /// <summary>Minimalna obsługa HID przez Win32 (SetupAPI + hid.dll), bez zewnętrznych bibliotek.</summary>
 public sealed class HidDevice : IDisposable
@@ -100,13 +101,37 @@ public sealed class HidDevice : IDisposable
             if (Native.HidP_GetCaps(preparsed, out Native.HIDP_CAPS caps) != Native.HIDP_STATUS_SUCCESS)
                 return null;
             return new HidDeviceInfo(path, attrs.VendorID, attrs.ProductID, caps.UsagePage, caps.Usage,
-                caps.InputReportByteLength, caps.OutputReportByteLength);
+                caps.InputReportByteLength, caps.OutputReportByteLength, caps.FeatureReportByteLength);
         }
         finally
         {
             Native.HidD_FreePreparsedData(preparsed);
         }
     }
+
+    /// <summary>
+    /// Uchwyt tylko do raportów „feature” (HidD_SetFeature / HidD_GetFeature), bez trybu overlapped.
+    /// Kolekcje myszy i klawiatury Windows trzyma na wyłączność – wtedy działa jedynie dostęp 0,
+    /// który do raportów feature wystarcza.
+    /// </summary>
+    public static HidDevice OpenForFeatures(HidDeviceInfo info)
+    {
+        foreach (uint access in new[] { Native.GENERIC_READ | Native.GENERIC_WRITE, 0u })
+        {
+            var h = Native.CreateFile(info.Path, access, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE,
+                IntPtr.Zero, Native.OPEN_EXISTING, 0, IntPtr.Zero);
+            if (!h.IsInvalid)
+                return new HidDevice(info, h);
+            h.Dispose();
+        }
+        throw new Win32Exception(Marshal.GetLastWin32Error(), $"Nie można otworzyć {info.Path}");
+    }
+
+    /// <summary>Wysyła raport feature (pierwszy bajt = Report ID).</summary>
+    public bool SetFeature(byte[] report) => Native.HidD_SetFeature(_handle, report, report.Length);
+
+    /// <summary>Odczytuje raport feature do bufora (pierwszy bajt = Report ID, ustawiony przez wywołującego).</summary>
+    public bool GetFeature(byte[] buffer) => Native.HidD_GetFeature(_handle, buffer, buffer.Length);
 
     public static HidDevice Open(HidDeviceInfo info)
     {
@@ -254,6 +279,12 @@ public sealed class HidDevice : IDisposable
 
         [DllImport("hid.dll")]
         public static extern bool HidD_FreePreparsedData(IntPtr preparsedData);
+
+        [DllImport("hid.dll", SetLastError = true)]
+        public static extern bool HidD_SetFeature(SafeFileHandle device, byte[] buffer, int length);
+
+        [DllImport("hid.dll", SetLastError = true)]
+        public static extern bool HidD_GetFeature(SafeFileHandle device, byte[] buffer, int length);
 
         [DllImport("hid.dll")]
         public static extern int HidP_GetCaps(IntPtr preparsedData, out HIDP_CAPS capabilities);

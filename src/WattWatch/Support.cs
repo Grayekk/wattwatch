@@ -76,8 +76,11 @@ public sealed class Settings
 
     public int PollSeconds { get; set; } = 60;
     public TrayIconStyle IconStyle { get; set; } = TrayIconStyle.Percent;
-    public bool ShowMouseIcon { get; set; } = true;
-    public bool ShowHeadsetIcon { get; set; } = true;
+    /// <summary>Wyłączone / niepodłączone urządzenia znikają z paska i widgetu.</summary>
+    public bool HideOffline { get; set; } = true;
+
+    /// <summary>Wszystkie kiedykolwiek wykryte urządzenia (klucz = stały identyfikator).</summary>
+    public Dictionary<string, KnownDevice> Devices { get; set; } = new();
     public bool ShowWidget { get; set; }
     public bool WidgetTopMost { get; set; } = true;
     public WidgetStyle WidgetStyle { get; set; } = WidgetStyle.Full;
@@ -95,8 +98,6 @@ public sealed class Settings
     public int LowBatteryThreshold { get; set; } = 15;
     public bool FirstRunHintShown { get; set; }
 
-    /// <summary>Ostatnio odczytane poziomy (klucz = rodzaj urządzenia), by po restarcie nie startować od zera.</summary>
-    public Dictionary<string, LastKnown> LastKnown { get; set; } = new();
 
     private static readonly string FilePath = Path.Combine(AppPaths.DataDir, "settings.json");
     private static readonly JsonSerializerOptions Options = new()
@@ -144,7 +145,15 @@ public sealed class Settings
     }
 }
 
-public sealed record LastKnown(int Percent, DateTime Time, string Name);
+/// <summary>Zapamiętane urządzenie: nazwa, rodzaj, czy użytkownik je ukrył, ostatni odczyt.</summary>
+public sealed class KnownDevice
+{
+    public string Name { get; set; } = "";
+    public Devices.DeviceKind Kind { get; set; }
+    public bool Hidden { get; set; }
+    public int? LastPercent { get; set; }
+    public DateTime? LastSeen { get; set; }
+}
 
 public static class Autostart
 {

@@ -9,9 +9,18 @@ namespace WattWatch;
 public sealed class TrayApp : ApplicationContext
 {
     private readonly Settings _settings = Settings.Load();
-    private readonly List<DeviceSlot> _slots;
-    private readonly Dictionary<DeviceSlot, NotifyIcon> _icons = new();
-    private readonly Dictionary<DeviceSlot, string> _iconKeys = new();
+    private readonly List<IDeviceSource> _sources =
+    [
+        new LogitechSource(), new RazerSource(), new RazerHeadsetSource(), new XInputSource(), new BluetoothSource(),
+    ];
+    /// <summary>Wszystkie znane urządzenia (także te teraz wyłączone), klucz = stały identyfikator.</summary>
+    private readonly Dictionary<string, DeviceSlot> _slots = new();
+    private readonly Dictionary<string, NotifyIcon> _icons = new();
+    private readonly Dictionary<string, string> _iconKeys = new();
+    /// <summary>Ikona WattWatch, gdy żadne urządzenie nie jest pokazane – inaczej nie byłoby jak otworzyć menu.</summary>
+    private NotifyIcon? _appIcon;
+    private bool _firstPollDone;
+    private long _keepOpenUntil;
     private readonly ContextMenuStrip _menu = new();
     private readonly SynchronizationContext _ui;
     private readonly System.Windows.Forms.Timer _timer = new();
@@ -24,10 +33,10 @@ public sealed class TrayApp : ApplicationContext
     private ToolStripItem? _lastClicked;
 
     private HeaderItem _header = null!;
-    private readonly List<DeviceCardItem> _cards = new();
     private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _notifyItem = null!, _autostartItem = null!;
-    private ToggleMenuItem _mouseIconItem = null!, _headsetIconItem = null!;
-    private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!;
+    private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!, _devicesMenu = null!;
+    private readonly List<ToolStripItem> _cardItems = new();
+    private string _cardsKey = "";
     private ToggleMenuItem _lockItem = null!;
     private readonly List<Action> _texts = new();
     private readonly List<(ToolStripMenuItem Item, string Glyph)> _glyphItems = new();
@@ -39,25 +48,11 @@ public sealed class TrayApp : ApplicationContext
         _invoker.CreateControl();
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
-        _slots =
-        [
-            new DeviceSlot(new LogitechProvider(), _settings.LastKnown.GetValueOrDefault(nameof(DeviceKind.Mouse))),
-            new DeviceSlot(new RazerHeadsetProvider(), _settings.LastKnown.GetValueOrDefault(nameof(DeviceKind.Headset))),
-        ];
+        foreach (var (id, known) in _settings.Devices)
+            _slots[id] = new DeviceSlot(id, known);
 
         BuildMenu();
-
-        foreach (var slot in _slots)
-        {
-            var icon = new NotifyIcon { ContextMenuStrip = _menu };
-            icon.MouseUp += (_, e) =>
-            {
-                if (e.Button == MouseButtons.Left) ShowMenu(icon);
-            };
-            _icons[slot] = icon;
-        }
         UpdateUi();
-        UpdateIconVisibility();
 
         if (_settings.ShowWidget)
             ShowWidget(true);
@@ -70,12 +65,6 @@ public sealed class TrayApp : ApplicationContext
         ScheduleNext();
         PollAsync();
 
-        if (!_settings.FirstRunHintShown)
-        {
-            _settings.FirstRunHintShown = true;
-            _settings.Save();
-            _icons.Values.First(i => i.Visible).ShowBalloonTip(15000, L.FirstRunTitle, L.FirstRunBody, ToolTipIcon.Info);
-        }
     }
 
     // ───────────────────────────── Menu ─────────────────────────────
@@ -90,8 +79,6 @@ public sealed class TrayApp : ApplicationContext
 
         _header = new HeaderItem(() => _palette);
         Bind(_header, () => L.AppName);
-        foreach (var slot in _slots)
-            _cards.Add(new DeviceCardItem(slot, () => _palette, (_, _) => PollAsync(force: true)));
 
         var refresh = GlyphItem(() => L.RefreshNow, Glyphs.Refresh, (_, _) => PollAsync(force: true));
 
@@ -157,11 +144,6 @@ public sealed class TrayApp : ApplicationContext
             _styleMenu.DropDownItems.Add(item);
         }
         _styleMenu.DropDownItems.Add(new ToolStripSeparator());
-        _mouseIconItem = Toggle(() => L.ShowMouseIcon, Glyphs.Mouse, (_, _) => ToggleIcon(mouse: true));
-        _headsetIconItem = Toggle(() => L.ShowHeadsetIcon, Glyphs.Headset, (_, _) => ToggleIcon(mouse: false));
-        _styleMenu.DropDownItems.Add(_mouseIconItem);
-        _styleMenu.DropDownItems.Add(_headsetIconItem);
-        _styleMenu.DropDownItems.Add(new ToolStripSeparator());
         _styleMenu.DropDownItems.Add(GlyphItem(() => L.PinIcons, Glyphs.Pin, (_, _) => OpenUrl("ms-settings:taskbar")));
 
         _intervalMenu = GlyphItem(() => L.RefreshEvery(L.Interval(_settings.PollSeconds)), Glyphs.Clock, null);
@@ -189,6 +171,11 @@ public sealed class TrayApp : ApplicationContext
             RefreshMenuState();
         });
 
+        // Urządzenia: które pokazywać (lista budowana przy każdym otwarciu)
+        _devicesMenu = GlyphItem(() => L.Devices, Glyphs.Devices, null);
+        _devicesMenu.DropDown.Opening += (_, _) => RebuildDevicesMenu();
+        _devicesMenu.DropDownItems.Add(new ToolStripMenuItem("…")); // żeby była strzałka podmenu
+
         _languageMenu = GlyphItem(() => L.Language, Glyphs.Globe, null);
         foreach (var lang in new[] { AppLanguage.Auto, AppLanguage.Polish, AppLanguage.English })
         {
@@ -205,12 +192,11 @@ public sealed class TrayApp : ApplicationContext
         }
 
         _menu.Items.Add(_header);
-        foreach (var card in _cards)
-            _menu.Items.Add(card);
         _menu.Items.AddRange(
         [
             new ToolStripSeparator(),
             refresh,
+            _devicesMenu,
             new ToolStripSeparator(),
             _widgetItem,
             _widgetMenu,
@@ -227,19 +213,29 @@ public sealed class TrayApp : ApplicationContext
         // Wybór opcji nie zamyka menu – od razu widać zmianę. Zamykają tylko akcje, które coś otwierają
         // (folder, ustawienia Windows, wyjście). Menu znika samo, gdy kursor z niego zjedzie (HoverWatch).
         bool KeepOpen(ToolStripItem? i) => i is ToggleMenuItem or RadioMenuItem or DeviceCardItem || i == refresh;
-        _menu.ItemClicked += (_, e) => _lastClicked = e.ClickedItem;
+        void Clicked(ToolStripItemClickedEventArgs e)
+        {
+            _lastClicked = e.ClickedItem;
+            // Opcja może pokazać okno (widget) – Windows zamknąłby wtedy menu jako „utratę fokusu”.
+            if (KeepOpen(e.ClickedItem))
+                _keepOpenUntil = Environment.TickCount64 + 700;
+        }
+        bool MustStayOpen(ToolStripDropDownClosingEventArgs e) =>
+            (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && KeepOpen(_lastClicked))
+            || (e.CloseReason == ToolStripDropDownCloseReason.AppFocusChange && Environment.TickCount64 < _keepOpenUntil);
+        _menu.ItemClicked += (_, e) => Clicked(e);
         _menu.Closing += (_, e) =>
         {
-            if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && KeepOpen(_lastClicked))
+            if (MustStayOpen(e))
                 e.Cancel = true;
             _lastClicked = null;
         };
         foreach (var sub in Submenus)
         {
-            sub.DropDown.ItemClicked += (_, e) => _lastClicked = e.ClickedItem;
+            sub.DropDown.ItemClicked += (_, e) => Clicked(e);
             sub.DropDown.Closing += (_, e) =>
             {
-                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && KeepOpen(_lastClicked))
+                if (MustStayOpen(e))
                     e.Cancel = true;
             };
             HookWindowStyle(sub.DropDown);
@@ -301,7 +297,123 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu];
+    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu];
+
+    /// <summary>Urządzenia widoczne na pasku / w widgecie / na kartach menu – w stałej kolejności.</summary>
+    private List<DeviceSlot> VisibleSlots => _slots.Values
+        .Where(s => !s.Known.Hidden && (s.Online || (!_settings.HideOffline && s.LastSeen is not null)))
+        .OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    /// <summary>Karty urządzeń pod nagłówkiem menu – przebudowywane, gdy zmienia się zestaw widocznych urządzeń.</summary>
+    private void RebuildCards()
+    {
+        var visible = VisibleSlots;
+        string key = string.Join("|", visible.Select(s => s.Id)) + $"#{_slots.Count}";
+        if (key == _cardsKey)
+        {
+            foreach (var card in _cardItems.OfType<DeviceCardItem>())
+                card.Refresh();
+            return;
+        }
+        _cardsKey = key;
+
+        _menu.SuspendLayout();
+        foreach (var item in _cardItems)
+        {
+            _menu.Items.Remove(item);
+            item.Dispose();
+        }
+        _cardItems.Clear();
+        if (visible.Count == 0)
+        {
+            var empty = Roomy(new ToolStripMenuItem(_slots.Count == 0 ? L.NoDevicesYet : L.NoActiveDevices) { Enabled = false });
+            _cardItems.Add(empty);
+        }
+        else
+        {
+            foreach (var slot in visible)
+                _cardItems.Add(new DeviceCardItem(slot, () => _palette, (_, _) => PollAsync(force: true)));
+        }
+        for (int i = 0; i < _cardItems.Count; i++)
+            _menu.Items.Insert(1 + i, _cardItems[i]);
+        _cardWidth = 0;
+        foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
+            it.AutoSize = true;
+        foreach (var card in _cardItems.OfType<DeviceCardItem>())
+            card.Refresh();
+        _menu.ResumeLayout();
+    }
+
+    /// <summary>Podmenu „Urządzenia”: przełącznik pokazywania każdego znanego urządzenia + opcje.</summary>
+    private void RebuildDevicesMenu()
+    {
+        var dd = _devicesMenu.DropDown;
+        int px = (int)Math.Round(16 * _menu.DeviceDpi / 96.0);
+        foreach (ToolStripItem old in dd.Items.Cast<ToolStripItem>().ToList())
+        {
+            old.Image?.Dispose();
+            old.Dispose();
+        }
+        dd.Items.Clear();
+
+        var all = _slots.Values.OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        if (all.Count == 0)
+        {
+            dd.Items.Add(Roomy(new ToolStripMenuItem(L.NoDevicesYet) { Enabled = false }));
+            dd.Items.Add(Roomy(new ToolStripMenuItem(L.SupportedHint) { Enabled = false }));
+        }
+        foreach (var slot in all)
+        {
+            var item = Roomy(new ToggleMenuItem($"{slot.Name}  ·  {(slot.Online ? slot.PercentText : L.Off)}", "", () => _palette, (_, _) => { }));
+            item.Click += (_, _) =>
+            {
+                slot.Known.Hidden = !slot.Known.Hidden;
+                item.On = !slot.Known.Hidden;
+                UpdateUi();
+                _settings.Save();
+            };
+            item.On = !slot.Known.Hidden;
+            item.Image = FluentMenu.GlyphImage(Glyphs.For(slot.Kind), slot.Online ? _palette.Secondary : _palette.Disabled, px);
+            item.ImageScaling = ToolStripItemImageScaling.None;
+            dd.Items.Add(item);
+        }
+        dd.Items.Add(new ToolStripSeparator());
+        var hideOffline = Roomy(new ToggleMenuItem(L.HideOffline, "", () => _palette, (_, _) => { }));
+        hideOffline.On = _settings.HideOffline;
+        hideOffline.Click += (_, _) =>
+        {
+            _settings.HideOffline = !_settings.HideOffline;
+            hideOffline.On = _settings.HideOffline;
+            UpdateUi();
+            _settings.Save();
+        };
+        dd.Items.Add(hideOffline);
+        var forget = Roomy(new ToolStripMenuItem(L.ForgetOffline, null, (_, _) => ForgetOffline()) { Enabled = all.Any(s => !s.Online) });
+        dd.Items.Add(forget);
+        if (dd is ToolStripDropDownMenu m)
+        {
+            m.ShowImageMargin = true;
+            m.ShowCheckMargin = false;
+        }
+    }
+
+    private void ForgetOffline()
+    {
+        foreach (var slot in _slots.Values.Where(s => !s.Online).ToList())
+        {
+            _slots.Remove(slot.Id);
+            _settings.Devices.Remove(slot.Id);
+            if (_icons.Remove(slot.Id, out var icon))
+            {
+                icon.Visible = false;
+                icon.Dispose();
+            }
+            _iconKeys.Remove(slot.Id);
+        }
+        _settings.Save();
+        UpdateUi();
+    }
 
     /// <summary>Zapamiętuje, skąd element bierze tekst – przy zmianie języka wystarczy <see cref="ApplyTexts"/>.</summary>
     private void Bind(ToolStripItem item, Func<string> text)
@@ -317,8 +429,8 @@ public sealed class TrayApp : ApplicationContext
         _cardWidth = 0;
         foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
             it.AutoSize = true;
-        foreach (var card in _cards)
-            card.Refresh();
+        _cardsKey = "";
+        RebuildCards();
         _widget?.DataChanged();
     }
 
@@ -436,11 +548,10 @@ public sealed class TrayApp : ApplicationContext
         }
 
         // Podgląd każdego stylu ikony – tak, jak będzie wyglądał na pasku.
-        var sample = _slots[0];
         foreach (var item in _styleMenu.DropDownItems.OfType<RadioMenuItem>())
         {
             var old = item.Image;
-            item.Image = TrayIconRenderer.Draw(DeviceKind.Mouse, new BatteryReading(DeviceState.Online, sample.LastKnownPercent ?? 72),
+            item.Image = TrayIconRenderer.Draw(DeviceKind.Mouse, new BatteryReading(DeviceState.Online, 72),
                 null, _palette.Light, (TrayIconStyle)item.Tag!, px);
             item.ImageScaling = ToolStripItemImageScaling.None;
             old?.Dispose();
@@ -452,13 +563,10 @@ public sealed class TrayApp : ApplicationContext
     {
         _header.RightText = _polling == 1 ? L.Refreshing : _lastPoll is DateTime t ? L.ReadAt(t) : "";
         _header.Invalidate();
-        foreach (var card in _cards)
-            card.Refresh();
+        RebuildCards();
 
         _widgetItem.On = _widget is { Visible: true };
         _topMostItem.On = _settings.WidgetTopMost;
-        _mouseIconItem.On = _settings.ShowMouseIcon;
-        _headsetIconItem.On = _settings.ShowHeadsetIcon;
         _notifyItem.On = _settings.LowBatteryNotifications;
         _autostartItem.On = Autostart.IsEnabled;
         _lockItem.On = _settings.WidgetLocked;
@@ -492,25 +600,14 @@ public sealed class TrayApp : ApplicationContext
 
     // ───────────────────────────── Ikony / widget ─────────────────────────────
 
-    private void ToggleIcon(bool mouse)
+    private NotifyIcon NewIcon()
     {
-        if (mouse) _settings.ShowMouseIcon = !_settings.ShowMouseIcon;
-        else _settings.ShowHeadsetIcon = !_settings.ShowHeadsetIcon;
-
-        // Przynajmniej jedna ikona musi zostać – inaczej nie byłoby jak otworzyć menu.
-        if (!_settings.ShowMouseIcon && !_settings.ShowHeadsetIcon)
+        var icon = new NotifyIcon { ContextMenuStrip = _menu };
+        icon.MouseUp += (_, e) =>
         {
-            if (mouse) _settings.ShowHeadsetIcon = true;
-            else _settings.ShowMouseIcon = true;
-        }
-        UpdateIconVisibility();
-        SaveAndRefreshMenu();
-    }
-
-    private void UpdateIconVisibility()
-    {
-        foreach (var (slot, icon) in _icons)
-            icon.Visible = slot.Provider.Kind == DeviceKind.Mouse ? _settings.ShowMouseIcon : _settings.ShowHeadsetIcon;
+            if (e.Button == MouseButtons.Left) ShowMenu(icon);
+        };
+        return icon;
     }
 
     /// <summary>Zmiana wyglądu widgetu – pokazuje go, żeby od razu było widać efekt.</summary>
@@ -528,7 +625,7 @@ public sealed class TrayApp : ApplicationContext
     {
         if (show)
         {
-            _widget ??= new WidgetForm(_slots, _settings, _menu);
+            _widget ??= new WidgetForm(() => VisibleSlots, _settings, _menu);
             _widget.Show();
         }
         else
@@ -565,19 +662,22 @@ public sealed class TrayApp : ApplicationContext
 
         Task.Run(() =>
         {
-            var results = new List<(DeviceSlot, BatteryReading)>();
-            foreach (var slot in _slots)
+            // To samo urządzenie może przyjść z dwóch dróg (mysz: odbiornik + kabel) – wygrywa ta, która odpowiada.
+            var merged = new Dictionary<string, DeviceReport>();
+            foreach (var source in _sources)
             {
-                BatteryReading r;
-                try { r = slot.Provider.Read(); }
+                try
+                {
+                    foreach (var r in source.Poll())
+                        if (!merged.TryGetValue(r.Id, out var prev) || r.Reading.State > prev.Reading.State)
+                            merged[r.Id] = r;
+                }
                 catch (Exception ex)
                 {
-                    Log.Write($"{slot.Name}: {ex}");
-                    r = BatteryReading.Offline();
+                    Log.Write($"{source.GetType().Name}: {ex}");
                 }
-                results.Add((slot, r));
             }
-            return results;
+            return merged.Values.ToList();
         }).ContinueWith(t =>
         {
             _ui.Post(_ =>
@@ -587,33 +687,59 @@ public sealed class TrayApp : ApplicationContext
                 if (!t.IsFaulted)
                     ApplyResults(t.Result);
                 ScheduleNext();
+                _firstPollDone = true;
                 UpdateUi();
                 RefreshMenuState();
+                ShowFirstRunHint();
             }, null);
         }, TaskScheduler.Default);
     }
 
-    private void ApplyResults(List<(DeviceSlot Slot, BatteryReading Reading)> results)
+    private void ApplyResults(List<DeviceReport> reports)
     {
         bool changed = false;
-        foreach (var (slot, reading) in results)
+        var seen = new HashSet<string>();
+        foreach (var report in reports)
         {
+            seen.Add(report.Id);
+            if (!_slots.TryGetValue(report.Id, out var slot))
+            {
+                var known = new KnownDevice { Name = report.Name, Kind = report.Kind };
+                _settings.Devices[report.Id] = known;
+                _slots[report.Id] = slot = new DeviceSlot(report.Id, known);
+                Log.Write($"Nowe urządzenie: {report.Name} ({report.Kind}, {report.Id})");
+                changed = true;
+            }
             var before = slot.Reading;
-            slot.Update(reading);
-            if (before.State != reading.State || before.Percent != reading.Percent || before.Charging != reading.Charging)
+            slot.Update(report.Reading, report.Name, report.Kind);
+            if (before.State != report.Reading.State || before.Percent != report.Reading.Percent || before.Charging != report.Reading.Charging)
             {
                 changed = true;
                 Log.Write($"{slot.Name}: {slot.StatusText}");
             }
-            if (reading.State == DeviceState.Online && slot.LastKnownPercent is int p && slot.LastSeen is DateTime seen)
-                _settings.LastKnown[slot.Key] = new LastKnown(p, seen, slot.Name);
             CheckLowBattery(slot);
         }
+        foreach (var slot in _slots.Values.Where(s => !seen.Contains(s.Id) && s.Reading.State != DeviceState.NotFound))
+        {
+            slot.MarkNotFound();
+            Log.Write($"{slot.Name}: {slot.StatusText}");
+            changed = true;
+        }
 
-        // Szybsze ponawianie tylko gdy odbiornik jest, ale urządzenie nie odpowiada.
-        _failStreak = results.Any(r => r.Reading.State == DeviceState.Offline) ? _failStreak + 1 : 0;
+        // Szybsze ponawianie tylko gdy odbiornik jest, ale urządzenie nie odpowiada (np. uśpiona mysz).
+        _failStreak = reports.Any(r => r.Reading.State == DeviceState.Offline && !r.Id.StartsWith("bt:")) ? _failStreak + 1 : 0;
         if (changed)
             _settings.Save();
+    }
+
+    private void ShowFirstRunHint()
+    {
+        if (_settings.FirstRunHintShown)
+            return;
+        _settings.FirstRunHintShown = true;
+        _settings.Save();
+        var icon = _icons.Values.FirstOrDefault(i => i.Visible) ?? _appIcon;
+        icon?.ShowBalloonTip(15000, L.FirstRunTitle, L.FirstRunBody, ToolTipIcon.Info);
     }
 
     private void CheckLowBattery(DeviceSlot slot)
@@ -631,34 +757,68 @@ public sealed class TrayApp : ApplicationContext
         if (p <= _settings.LowBatteryThreshold && !slot.LowBatteryNotified && _settings.LowBatteryNotifications)
         {
             slot.LowBatteryNotified = true;
-            var icon = _icons[slot].Visible ? _icons[slot] : _icons.Values.First(i => i.Visible);
-            icon.ShowBalloonTip(8000, L.LowBatteryTitle, L.LowBatteryBody(slot.Name, p), ToolTipIcon.Warning);
+            var icon = _icons.GetValueOrDefault(slot.Id) is { Visible: true } own ? own
+                : _icons.Values.FirstOrDefault(i => i.Visible) ?? _appIcon;
+            icon?.ShowBalloonTip(8000, L.LowBatteryTitle, L.LowBatteryBody(slot.Name, p), ToolTipIcon.Warning);
         }
     }
 
-    /// <summary>Odświeża ikony (tylko gdy coś się zmieniło), dymki i widget.</summary>
+    /// <summary>
+    /// Ikony na pasku: jedna na każde widoczne (włączone) urządzenie, przerysowywana tylko przy zmianie.
+    /// Wyłączone urządzenia znikają. Gdy nie ma żadnego – zostaje ikona WattWatch.
+    /// </summary>
     private void UpdateUi()
     {
         bool light = Theme.LightTaskbar;
         int size = TrayIconRenderer.IconSize;
-        foreach (var (slot, icon) in _icons)
+        var visible = VisibleSlots;
+        var visibleIds = visible.Select(s => s.Id).ToHashSet();
+
+        foreach (var slot in visible)
         {
+            if (!_icons.TryGetValue(slot.Id, out var icon))
+                _icons[slot.Id] = icon = NewIcon();
             var r = slot.Reading;
-            string key = $"{r.State}|{r.Percent}|{r.Charging}|{slot.LastKnownPercent}|{light}|{_settings.IconStyle}|{size}";
-            if (!_iconKeys.TryGetValue(slot, out var oldKey) || oldKey != key)
+            string key = $"{r.State}|{r.Percent}|{r.Charging}|{slot.LastKnownPercent}|{slot.Kind}|{light}|{_settings.IconStyle}|{size}";
+            if (!_iconKeys.TryGetValue(slot.Id, out var oldKey) || oldKey != key)
             {
                 var old = icon.Icon;
-                icon.Icon = TrayIconRenderer.Render(slot.Provider.Kind, r, slot.LastKnownPercent, light, _settings.IconStyle);
+                icon.Icon = TrayIconRenderer.Render(slot.Kind, r, slot.LastKnownPercent, light, _settings.IconStyle);
                 old?.Dispose();
-                _iconKeys[slot] = key;
+                _iconKeys[slot.Id] = key;
             }
-
             // Dymek zaczyna się od rodzaju urządzenia – od razu wiadomo, która ikona jest która.
             string tip = $"{slot.KindLabel}: {slot.StatusText}\n{slot.Name}";
             icon.Text = tip.Length > 127 ? tip[..127] : tip;
+            icon.Visible = true;
         }
+        foreach (var (id, icon) in _icons)
+            if (!visibleIds.Contains(id))
+                icon.Visible = false;
+
+        // Ikona aplikacji – tylko gdy nie ma żadnej ikony urządzenia (po pierwszym odczycie, bez mrugania przy starcie).
+        bool needAppIcon = _firstPollDone && visible.Count == 0;
+        if (needAppIcon && _appIcon is null)
+        {
+            _appIcon = NewIcon();
+            _appIcon.Icon = AppIcon;
+        }
+        if (_appIcon is not null)
+        {
+            _appIcon.Text = $"{L.AppName} – {(_slots.Count == 0 ? L.NoDevicesYet : L.NoActiveDevices)}";
+            _appIcon.Visible = needAppIcon;
+        }
+
+        RebuildCards();
         _widget?.DataChanged();
     }
+
+    private static Icon? _appIconCache;
+
+    private static Icon AppIcon => _appIconCache ??=
+        Icon.ExtractAssociatedIcon(Environment.ProcessPath!) is { } ic
+            ? new Icon(ic, SystemInformation.SmallIconSize)
+            : SystemIcons.Application;
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {
@@ -687,14 +847,14 @@ public sealed class TrayApp : ApplicationContext
         SystemEvents.SessionEnding -= OnSessionEnding;
         _timer.Stop();
         _settings.Save();
-        foreach (var icon in _icons.Values)
+        foreach (var icon in _icons.Values.Append(_appIcon).OfType<NotifyIcon>())
         {
             icon.Visible = false;
             icon.Dispose();
         }
         _widget?.Close();
-        foreach (var slot in _slots)
-            slot.Provider.Dispose();
+        foreach (var source in _sources)
+            source.Dispose();
         base.ExitThreadCore();
     }
 }

@@ -1,29 +1,53 @@
 namespace WattWatch.Devices;
 
-public enum DeviceKind { Mouse, Headset }
+public enum DeviceKind { Mouse, Keyboard, Headset, Gamepad }
 
 public enum DeviceState
 {
-    /// <summary>Odbiornik / urządzenie nie jest podłączone do komputera.</summary>
+    /// <summary>Urządzenia nie widać (odbiornik odłączony, Bluetooth rozłączony).</summary>
     NotFound,
-    /// <summary>Odbiornik jest, ale urządzenie nie odpowiada (wyłączone albo uśpione).</summary>
+    /// <summary>Odbiornik jest, ale urządzenie nie odpowiada (wyłączone / uśpione / poza zasięgiem).</summary>
     Offline,
     Online,
 }
 
-public sealed record BatteryReading(DeviceState State, int? Percent = null, bool Charging = false, string? Name = null)
+/// <param name="Approximate">Urządzenie podaje tylko przybliżony poziom (np. pad Xbox: 4 stopnie).</param>
+public sealed record BatteryReading(
+    DeviceState State,
+    int? Percent = null,
+    bool Charging = false,
+    string? Name = null,
+    bool Approximate = false)
 {
     public static BatteryReading NotFound { get; } = new(DeviceState.NotFound);
     public static BatteryReading Offline(string? name = null) => new(DeviceState.Offline, Name: name);
 }
 
-public interface IBatteryProvider : IDisposable
+/// <summary>Jedno urządzenie widziane w tej chwili przez źródło.</summary>
+/// <param name="Id">Stały identyfikator (ten sam po restarcie i np. po przełączeniu myszy z odbiornika na kabel).</param>
+public sealed record DeviceReport(string Id, string Name, DeviceKind Kind, BatteryReading Reading);
+
+/// <summary>Źródło urządzeń jednego producenta / jednej technologii. Wywoływane z wątku w tle.</summary>
+public interface IDeviceSource : IDisposable
 {
-    DeviceKind Kind { get; }
+    IReadOnlyList<DeviceReport> Poll();
+}
 
-    /// <summary>Domyślna nazwa wyświetlana, zanim urządzenie poda swoją.</summary>
-    string DefaultName { get; }
-
-    /// <summary>Odczyt blokujący – wywoływany z wątku w tle.</summary>
-    BatteryReading Read();
+public static class Kinds
+{
+    /// <summary>Rodzaj urządzenia zgadywany z nazwy – gdy protokół go nie podaje.</summary>
+    public static DeviceKind FromName(string name, DeviceKind fallback)
+    {
+        string n = name.ToLowerInvariant();
+        if (n.Contains("controller") || n.Contains("gamepad") || n.Contains("xbox") || n.Contains("dualsense") || n.Contains("pad "))
+            return DeviceKind.Gamepad;
+        if (n.Contains("mouse") || n.Contains("mysz"))
+            return DeviceKind.Mouse;
+        if (n.Contains("keyboard") || n.Contains("klawiatura") || n.Contains("keys"))
+            return DeviceKind.Keyboard;
+        if (n.Contains("buds") || n.Contains("headset") || n.Contains("headphone") || n.Contains("earbud") ||
+            n.Contains("airpods") || n.Contains("słuchawki"))
+            return DeviceKind.Headset;
+        return fallback;
+    }
 }

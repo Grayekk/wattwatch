@@ -8,7 +8,8 @@ namespace WattWatch.UI;
 /// <summary>Mały, przeciągalny widget na pulpicie z poziomami baterii.</summary>
 public sealed class WidgetForm : Form
 {
-    private readonly IReadOnlyList<DeviceSlot> _slots;
+    private readonly Func<IReadOnlyList<DeviceSlot>> _getSlots;
+    private IReadOnlyList<DeviceSlot> _slots = [];
     private readonly Settings _settings;
     private MenuPalette _p = MenuPalette.Dark;
     private Fonts? _fonts;
@@ -30,9 +31,10 @@ public sealed class WidgetForm : Form
         }
     }
 
-    public WidgetForm(IReadOnlyList<DeviceSlot> slots, Settings settings, ContextMenuStrip menu)
+    public WidgetForm(Func<IReadOnlyList<DeviceSlot>> slots, Settings settings, ContextMenuStrip menu)
     {
-        _slots = slots;
+        _getSlots = slots;
+        _slots = slots();
         _settings = settings;
 
         FormBorderStyle = FormBorderStyle.None;
@@ -115,6 +117,7 @@ public sealed class WidgetForm : Form
     /// <summary>Nowe odczyty – w trybie minimalnym szerokość zależy od tekstu.</summary>
     public void DataChanged()
     {
+        _slots = _getSlots();
         ApplySize();
         Invalidate();
     }
@@ -126,7 +129,13 @@ public sealed class WidgetForm : Form
     private void ApplySize()
     {
         Size size;
-        if (Minimal)
+        if (_slots.Count == 0)
+        {
+            EnsureFonts(S);
+            var t = TextRenderer.MeasureText(L.NoActiveDevices, _fonts!.Sub, Size.Empty, TextFormatFlags.NoPadding);
+            size = new Size(t.Width + (int)(28 * S), (int)(36 * S));
+        }
+        else if (Minimal)
         {
             float s = S;
             EnsureFonts(s);
@@ -170,12 +179,7 @@ public sealed class WidgetForm : Form
     private Size MeasurePct(DeviceSlot slot) =>
         TextRenderer.MeasureText(PctText(slot), _fonts!.Mini, Size.Empty, TextFormatFlags.NoPadding);
 
-    private static string PctText(DeviceSlot slot)
-    {
-        var r = slot.Reading;
-        int? pct = r.State == DeviceState.Online ? r.Percent : slot.LastKnownPercent;
-        return pct is int v ? $"{v}%" : "–";
-    }
+    private static string PctText(DeviceSlot slot) => slot.PercentText;
 
     private void EnsureFonts(float s)
     {
@@ -239,6 +243,12 @@ public sealed class WidgetForm : Form
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
 
+        if (_slots.Count == 0)
+        {
+            TextRenderer.DrawText(g, L.NoActiveDevices, f.Sub, ClientRectangle, _p.Secondary,
+                flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            return;
+        }
         if (Minimal)
         {
             PaintMinimal(g, f, s, flags);
@@ -258,7 +268,7 @@ public sealed class WidgetForm : Form
             var circle = new RectangleF(row.X, row.Y + (row.Height - cs) / 2, cs, cs);
             using (var cb = new SolidBrush(_p.Hover))
                 g.FillEllipse(cb, circle);
-            string glyph = slot.Provider.Kind == DeviceKind.Mouse ? Glyphs.Mouse : Glyphs.Headset;
+            string glyph = Glyphs.For(slot.Kind);
             TextRenderer.DrawText(g, glyph, f.Glyph, Rectangle.Round(circle), online ? _p.Text : _p.Disabled,
                 flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
@@ -266,7 +276,7 @@ public sealed class WidgetForm : Form
             float right = row.Right - 4 * s;
 
             // Procent (+ glif błyskawicy przy ładowaniu)
-            string pctText = pct is int v ? $"{v}%" : "–";
+            string pctText = slot.PercentText;
             var pctSize = TextRenderer.MeasureText(g, pctText, f.Pct, Size.Empty, flags);
             float pctX = right - pctSize.Width;
             Color pctColor = !online ? _p.Disabled : reading.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
@@ -311,7 +321,7 @@ public sealed class WidgetForm : Form
             float icon = MinIcon * s;
             var fill = !online ? _p.Disabled : _p.Level(pct ?? 0, r.Charging);
             var outline = !online ? _p.Disabled : !r.Charging && pct <= 15 ? _p.Danger : _p.Text;
-            TrayIconRenderer.DrawSilhouette(g, slot.Provider.Kind, pct ?? 0, fill, outline,
+            TrayIconRenderer.DrawSilhouette(g, slot.Kind, pct ?? 0, fill, outline,
                 Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(x, (h - icon) / 2, icon, icon));
             x += icon + MinGap * s;
 

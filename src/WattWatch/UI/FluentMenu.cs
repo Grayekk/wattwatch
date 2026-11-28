@@ -311,7 +311,7 @@ public sealed class DeviceCardItem : ToolStripItem
             g.FillEllipse(cb, circle);
         using (var gf = new Font(Glyphs.Family, 17f * s, GraphicsUnit.Pixel))
         {
-            string glyph = _slot.Provider.Kind == DeviceKind.Mouse ? Glyphs.Mouse : Glyphs.Headset;
+            string glyph = Glyphs.For(_slot.Kind);
             TextRenderer.DrawText(g, glyph, gf, Rectangle.Round(circle), online ? p.Text : p.Disabled,
                 flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
@@ -321,7 +321,7 @@ public sealed class DeviceCardItem : ToolStripItem
 
         // Procent (+ glif błyskawicy przy ładowaniu – nie tylko kolor)
         using var pctFont = new Font(FluentMenu.UiFamily, 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        string pctText = pct is int v ? $"{v}%" : "–";
+        string pctText = _slot.PercentText;
         var pctSize = TextRenderer.MeasureText(g, pctText, pctFont, Size.Empty, flags);
         float pctX = right - pctSize.Width;
         Color pctColor = !online ? p.Disabled : reading.Charging ? p.AccentText : pct <= 15 ? p.Danger : p.Text;

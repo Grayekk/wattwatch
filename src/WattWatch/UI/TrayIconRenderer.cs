@@ -100,26 +100,77 @@ public static class TrayIconRenderer
         g.ScaleTransform(u, u);
         g.TranslateTransform((box.Width / u - 16) / 2, (box.Height / u - 16) / 2);
 
-        if (kind == DeviceKind.Mouse)
+        switch (kind)
         {
-            var body = new RectangleF(3.5f, 0.5f, 9, 15);
-            using var path = UI.FluentMenu.RoundedPath(body, 4.5f);
-            FillLevel(g, path, body, percent, fill, empty);
-            using var pen = new Pen(outline, 1.4f);
-            g.DrawPath(pen, path);
-            g.DrawLine(pen, 8f, 1f, 8f, 5.5f); // podział przycisków
-        }
-        else
-        {
-            using (var band = new Pen(outline, 1.8f))
-                g.DrawArc(band, 1.5f, 1f, 13, 13, 180, 180);
-            foreach (float x in new[] { 0.5f, 10.5f })
+            case DeviceKind.Mouse:
             {
-                var cup = new RectangleF(x, 7.5f, 5, 8);
-                using var path = UI.FluentMenu.RoundedPath(cup, 1.8f);
-                FillLevel(g, path, cup, percent, fill, empty);
-                using var pen = new Pen(outline, 1.2f);
+                var body = new RectangleF(3.5f, 0.5f, 9, 15);
+                using var path = UI.FluentMenu.RoundedPath(body, 4.5f);
+                FillLevel(g, path, body, percent, fill, empty);
+                using var pen = new Pen(outline, 1.4f);
                 g.DrawPath(pen, path);
+                g.DrawLine(pen, 8f, 1f, 8f, 5.5f); // podział przycisków
+                break;
+            }
+            case DeviceKind.Keyboard:
+            {
+                var body = new RectangleF(0.5f, 3.5f, 15, 9);
+                using var path = UI.FluentMenu.RoundedPath(body, 1.6f);
+                FillLevel(g, path, body, percent, fill, empty);
+                using var pen = new Pen(outline, 1.3f);
+                g.DrawPath(pen, path);
+                using var keys = new SolidBrush(outline);
+                for (int row = 0; row < 2; row++)
+                    for (int col = 0; col < 5; col++)
+                        g.FillRectangle(keys, 2.4f + col * 2.4f, 5.4f + row * 2.3f, 1.3f, 1.2f);
+                g.FillRectangle(keys, 4.5f, 10f, 7f, 1.2f); // spacja
+                break;
+            }
+            case DeviceKind.Gamepad:
+            {
+                // korpus z dwoma uchwytami
+                using var path = new GraphicsPath { FillMode = FillMode.Winding };
+                path.AddPath(UI.FluentMenu.RoundedPath(new RectangleF(1.5f, 3.5f, 13, 7), 3.5f), false);
+                path.AddEllipse(0.5f, 5.5f, 5.5f, 9f);
+                path.AddEllipse(10f, 5.5f, 5.5f, 9f);
+                var bounds = new RectangleF(0.5f, 3.5f, 15, 11);
+                using (var region = new Region(path))
+                {
+                    var clip = g.Clip;
+                    g.SetClip(region, CombineMode.Intersect);
+                    using (var eb = new SolidBrush(empty)) g.FillRectangle(eb, bounds);
+                    float h = bounds.Height * Math.Clamp(percent, 0, 100) / 100f;
+                    using (var fb = new SolidBrush(fill)) g.FillRectangle(fb, bounds.X, bounds.Bottom - h, bounds.Width, h);
+                    g.Clip = clip;
+                }
+                using var pen = new Pen(outline, 1.3f);
+                // kontur: obrys sumy kształtów (bez wewnętrznych linii)
+                using (var outlinePath = (GraphicsPath)path.Clone())
+                {
+                    outlinePath.Widen(pen);
+                    using var ob = new SolidBrush(outline);
+                    using var inside = new Region(outlinePath);
+                    inside.Exclude(path);
+                    g.FillRegion(ob, inside);
+                }
+                using var dots = new SolidBrush(outline);
+                g.FillEllipse(dots, 3.6f, 5.6f, 2f, 2f);   // gałka
+                g.FillEllipse(dots, 10.4f, 5.6f, 2f, 2f);  // przyciski
+                break;
+            }
+            default: // słuchawki
+            {
+                using (var band = new Pen(outline, 1.8f))
+                    g.DrawArc(band, 1.5f, 1f, 13, 13, 180, 180);
+                foreach (float x in new[] { 0.5f, 10.5f })
+                {
+                    var cup = new RectangleF(x, 7.5f, 5, 8);
+                    using var path = UI.FluentMenu.RoundedPath(cup, 1.8f);
+                    FillLevel(g, path, cup, percent, fill, empty);
+                    using var pen = new Pen(outline, 1.2f);
+                    g.DrawPath(pen, path);
+                }
+                break;
             }
         }
         g.Restore(state);
@@ -185,6 +236,17 @@ public static class Glyphs
     public const string Check = "";
     public const string Battery = "";
     public const string Globe = "";
+    public const string Keyboard = "";
+    public const string Gamepad = "";
+    public const string Devices = "";
+
+    public static string For(WattWatch.Devices.DeviceKind kind) => kind switch
+    {
+        WattWatch.Devices.DeviceKind.Mouse => Mouse,
+        WattWatch.Devices.DeviceKind.Keyboard => Keyboard,
+        WattWatch.Devices.DeviceKind.Gamepad => Gamepad,
+        _ => Headset,
+    };
 
     private static FontFamily? _family;
 

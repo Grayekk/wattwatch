@@ -45,6 +45,10 @@ public static class L
     public static string AppName => T("WattWatch", "WattWatch");
     public static string Mouse => T("Mysz", "Mouse");
     public static string Headset => T("Słuchawki", "Headset");
+    public static string Keyboard => T("Klawiatura", "Keyboard");
+    public static string Gamepad => T("Pad", "Controller");
+    public static string XboxPad => T("Pad Xbox", "Xbox controller");
+    public static string Approx => T("około", "about");
 
     // Stan urządzenia
     public static string Charging => T("ładowanie", "charging");
@@ -79,6 +83,12 @@ public static class L
     public static string LockPosition => T("Zablokuj położenie", "Lock position");
     public static string ResetPosition => T("Przywróć domyślne położenie", "Reset position");
     public static string TrayIcons => T("Ikony na pasku zadań", "Taskbar icons");
+    public static string Devices => T("Urządzenia", "Devices");
+    public static string HideOffline => T("Ukrywaj wyłączone urządzenia", "Hide devices that are off");
+    public static string ForgetOffline => T("Zapomnij niepodłączone urządzenia", "Forget disconnected devices");
+    public static string NoDevicesYet => T("Nie wykryto jeszcze żadnego urządzenia", "No devices detected yet");
+    public static string NoActiveDevices => T("Brak włączonych urządzeń", "No devices switched on");
+    public static string SupportedHint => T("Logitech, Razer, pady Xbox, Bluetooth", "Logitech, Razer, Xbox controllers, Bluetooth");
     public static string StylePercent => T("Procent", "Percentage");
     public static string StyleSymbol => T("Ikona urządzenia wypełniona jak bateria", "Device icon filled like a battery");
     public static string ShowMouseIcon => T("Pokaż ikonę myszy", "Show mouse icon");

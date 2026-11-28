@@ -2,52 +2,65 @@ using WattWatch.Devices;
 
 namespace WattWatch;
 
-/// <summary>Stan jednego śledzonego urządzenia (ostatni odczyt, ostatni znany poziom).</summary>
-public sealed class DeviceSlot
+/// <summary>Stan jednego urządzenia: zapamiętane dane (nazwa, rodzaj, ostatni poziom) + bieżący odczyt.</summary>
+public sealed class DeviceSlot(string id, KnownDevice known)
 {
-    public DeviceSlot(IBatteryProvider provider, LastKnown? restored)
-    {
-        Provider = provider;
-        Name = provider.DefaultName;
-        if (restored is not null)
-        {
-            LastKnownPercent = restored.Percent;
-            LastSeen = restored.Time;
-            Name = restored.Name;
-        }
-    }
-
-    public IBatteryProvider Provider { get; }
+    public string Id { get; } = id;
+    public KnownDevice Known { get; } = known;
     public BatteryReading Reading { get; private set; } = BatteryReading.NotFound;
-    public int? LastKnownPercent { get; private set; }
-    public DateTime? LastSeen { get; private set; }
-    public string Name { get; private set; }
     public bool LowBatteryNotified { get; set; }
 
-    public string Key => Provider.Kind.ToString();
+    public string Name => Known.Name;
+    public DeviceKind Kind => Known.Kind;
+    public int? LastKnownPercent => Known.LastPercent;
+    public DateTime? LastSeen => Known.LastSeen;
+    public bool Online => Reading.State == DeviceState.Online;
 
-    public void Update(BatteryReading reading)
+    public void Update(BatteryReading reading, string name, DeviceKind kind)
     {
         Reading = reading;
-        if (reading.Name is { Length: > 0 } n)
-            Name = n;
+        Known.Name = name;
+        Known.Kind = kind;
         if (reading.State == DeviceState.Online)
         {
-            LastKnownPercent = reading.Percent;
-            LastSeen = DateTime.Now;
+            if (reading.Percent is int p)
+                Known.LastPercent = p;
+            Known.LastSeen = DateTime.Now;
         }
     }
 
-    public string KindLabel => Provider.Kind == DeviceKind.Mouse ? L.Mouse : L.Headset;
+    /// <summary>Urządzenie zniknęło z systemu (odbiornik odłączony, Bluetooth rozłączony).</summary>
+    public void MarkNotFound() => Reading = BatteryReading.NotFound;
+
+    public string KindLabel => Kind switch
+    {
+        DeviceKind.Mouse => L.Mouse,
+        DeviceKind.Keyboard => L.Keyboard,
+        DeviceKind.Gamepad => L.Gamepad,
+        _ => L.Headset,
+    };
 
     public string LastSeenText => LastSeen is DateTime t
         ? (t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM HH:mm"))
         : "";
 
+    /// <summary>Procent do wyświetlenia (z „~”, gdy urządzenie podaje tylko przybliżenie).</summary>
+    public string PercentText
+    {
+        get
+        {
+            int? p = Online ? Reading.Percent : LastKnownPercent;
+            if (p is null)
+                return Online && Reading.Charging ? "USB" : "–";
+            return (Online && Reading.Approximate ? "~" : "") + $"{p}%";
+        }
+    }
+
     /// <summary>Pełny opis stanu – do dymka ikony i logu.</summary>
     public string StatusText => Reading.State switch
     {
-        DeviceState.Online => $"{Reading.Percent}%" + (Reading.Charging ? $" ({L.Charging})" : ""),
+        DeviceState.Online => (Reading.Percent is null ? "" : (Reading.Approximate ? $"{L.Approx} " : "") + $"{Reading.Percent}%")
+                              + (Reading.Charging ? (Reading.Percent is null ? L.Charging : $" ({L.Charging})") : ""),
         DeviceState.Offline => L.StatusOffline(LastKnownPercent, LastSeenText),
         _ => L.StatusNotFound(LastKnownPercent, LastSeenText),
     };
@@ -59,6 +72,6 @@ public sealed class DeviceSlot
         DeviceState.Online when Reading.Percent <= 15 => $"{KindLabel} · {L.LowLevel}",
         DeviceState.Online => KindLabel,
         DeviceState.Offline => LastSeen is null ? $"{KindLabel} · {L.Off}" : $"{KindLabel} · {L.OffLastSeen(LastSeenText)}",
-        _ => $"{KindLabel} · {L.NoReceiver}",
+        _ => LastSeen is null ? $"{KindLabel} · {L.NoReceiver}" : $"{KindLabel} · {L.OffLastSeen(LastSeenText)}",
     };
 }

@@ -7,7 +7,7 @@ namespace WattWatch.Devices;
 /// Ramki 64-bajtowe na interfejsie vendor (Usage Page 0xFF00, Report ID 0x02).
 /// Format pochodzi z prac społeczności OpenRazer (PR #2862).
 /// </summary>
-public sealed class RazerHeadsetProvider : IBatteryProvider
+public sealed class RazerHeadsetSource : IDeviceSource
 {
     private const ushort VendorId = 0x1532;
     private const byte ReportId = 0x02;
@@ -21,20 +21,25 @@ public sealed class RazerHeadsetProvider : IBatteryProvider
     {
         [0x0555] = "Razer BlackShark V2 Pro",
         [0x0556] = "Razer BlackShark V2 Pro",
+        [0x0557] = "Razer BlackShark V2 Pro",
         [0x0583] = "Razer BlackShark V2 Pro",
     };
 
-    public DeviceKind Kind => DeviceKind.Headset;
-    public string DefaultName => "Razer BlackShark V2 Pro";
-
-    public BatteryReading Read()
+    public IReadOnlyList<DeviceReport> Poll()
     {
-        var info = HidDevice.Enumerate(VendorId)
-            .FirstOrDefault(d => Models.ContainsKey(d.ProductId) && d.UsagePage == 0xFF00 && d.OutputReportLength >= 16);
-        if (info is null)
-            return BatteryReading.NotFound;
+        var reports = new List<DeviceReport>();
+        foreach (var info in HidDevice.Enumerate(VendorId)
+                     .Where(d => Models.ContainsKey(d.ProductId) && d.UsagePage == 0xFF00 && d.OutputReportLength >= 16)
+                     .GroupBy(d => d.ProductId).Select(g => g.First()))
+        {
+            string name = Models[info.ProductId];
+            reports.Add(new DeviceReport($"razer-pa:{info.ProductId:X4}", name, DeviceKind.Headset, Read(info, name)));
+        }
+        return reports;
+    }
 
-        string name = Models[info.ProductId];
+    private static BatteryReading Read(HidDeviceInfo info, string name)
+    {
         try
         {
             using var dev = HidDevice.Open(info);
