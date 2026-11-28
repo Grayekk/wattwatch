@@ -86,7 +86,8 @@ public sealed class Settings
 
     public int PollSeconds { get; set; } = 60;
     public TrayIconStyle IconStyle { get; set; } = TrayIconStyle.Percent;
-    public TrayMode TrayMode { get; set; } = TrayMode.Single;
+    /// <summary>Domyślnie samo logo aplikacji – poziomy w dymku, menu i widgecie.</summary>
+    public TrayMode TrayMode { get; set; } = TrayMode.LogoOnly;
     /// <summary>Wyłączone / niepodłączone urządzenia znikają z paska i widgetu.</summary>
     public bool HideOffline { get; set; } = true;
 

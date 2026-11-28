@@ -143,7 +143,7 @@ public sealed class TrayApp : ApplicationContext
 
         // Ikony na pasku: jedna zbiorcza albo osobne + styl (z podglądem)
         _styleMenu = GlyphItem(() => L.TrayIcons, Glyphs.Battery, null);
-        foreach (var mode in new[] { TrayMode.Single, TrayMode.PerDevice, TrayMode.LogoOnly })
+        foreach (var mode in new[] { TrayMode.LogoOnly, TrayMode.Single, TrayMode.PerDevice })
         {
             var item = Roomy(new RadioMenuItem("", mode, (_, _) =>
             {
