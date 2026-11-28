@@ -34,15 +34,18 @@ nie łączy się z internetem i zajmuje ~15 MB pamięci.
 
 ### ✨ Funkcje
 
-**Ikony obok zegara** – osobna dla każdego włączonego urządzenia; wyłączone znikają same (można to zmienić).
-Do wyboru dwa style:
+**Ikona obok zegara** – domyślnie **jedna ikona WattWatch** z najniższym poziomem baterii; po najechaniu
+dymek z listą wszystkich urządzeń. Jednym kliknięciem w menu (*Ikony na pasku zadań*) przełączysz na
+**osobną ikonę dla każdego urządzenia**. Wyłączone urządzenia znikają same.
 
-<img src="docs/tray-icons.png" width="400" alt="Górny rząd: procent z paskiem. Dolny rząd: sylwetka myszy i słuchawek wypełniona jak bateria">
+<img src="docs/tray-icons.png" width="480" alt="Górny rząd: styl Procent. Dolny rząd: styl Ikona – bateria zbiorcza, mysz, klawiatura, słuchawki, douszne, pad">
 
 | Styl | Wygląd |
 |---|---|
 | **Procent** | liczba + pasek poziomu |
-| **Ikona urządzenia** | sylwetka myszy / klawiatury / słuchawek / pada wypełniona jak bateria – od razu widać, co jest czym |
+| **Ikona** | bateria (ikona zbiorcza) albo sylwetka urządzenia – mysz, klawiatura, słuchawki, **douszne**, pad – wypełniona jak bateria |
+
+Rodzaj rozpoznaje się sam (np. „MeloBuds” → douszne), a w *Urządzenia → [urządzenie]* możesz wybrać ikonę ręcznie.
 
 🟢 dużo · 🟠 ≤ 35% · 🔴 ≤ 15% (czerwony cały kontur) · zielona liczba = ładowanie · szara = urządzenie wyłączone (ostatni znany poziom).
 Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
@@ -56,7 +59,7 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 - **blokada położenia**, żeby go przypadkiem nie przesunąć.
 
 **Do tego:**
-- **Urządzenia** w menu: przełącznik dla każdego wykrytego urządzenia (pokaż / ukryj), „Ukrywaj wyłączone urządzenia”,
+- **Urządzenia** w menu: dla każdego wykrytego urządzenia „Pokazuj” i wybór ikony; „Ukrywaj wyłączone urządzenia”,
 - menu w stylu Windows 11 (lewy lub prawy klik na ikonę), jasny / ciemny motyw jak w systemie,
 - odświeżanie co 30 s, 1, 2, 5, 15, 30, 45 min albo co godzinę,
 - powiadomienie o niskiej baterii, autostart z Windows,
@@ -132,12 +135,15 @@ switched on. Works **without G HUB or Synapse**, never goes online, ~15 MB of me
 
 ### ✨ Features
 
-**Tray icons** – one per device that's switched on; devices that are off disappear (configurable). Two styles:
+**Tray icon** – by default **one WattWatch icon** showing the lowest battery level, with all devices listed in its
+tooltip. One click in the menu (*Taskbar icons*) switches to **a separate icon per device**. Devices that are off disappear.
 
 | Style | Looks like |
 |---|---|
 | **Percentage** | number + level bar |
-| **Device icon** | mouse / keyboard / headset / controller silhouette filled like a battery – instantly tells which is which |
+| **Icon** | a battery (summary icon) or the device silhouette – mouse, keyboard, headset, **earbuds**, controller – filled like a battery |
+
+The device type is detected automatically (e.g. “MeloBuds” → earbuds); you can pick the icon by hand in *Devices → [device]*.
 
 🟢 plenty · 🟠 ≤ 35% · 🔴 ≤ 15% (whole outline turns red) · green number = charging · grey = device off (last known level).
 Hover for “Mouse: 72%” / “Headset: 49%”.
@@ -148,7 +154,7 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 - **position lock** so you don't move it by accident.
 
 **Also:**
-- **Devices** menu: show / hide each detected device, “Hide devices that are off”,
+- **Devices** menu: “Show” and icon choice for every detected device; “Hide devices that are off”,
 - Windows 11–style menu (left or right click), follows the system light / dark theme,
 - refresh every 30 s, 1, 2, 5, 15, 30, 45 min or every hour,
 - low battery notifications, start with Windows,

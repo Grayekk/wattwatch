@@ -42,7 +42,8 @@ public sealed class BluetoothSource : IDeviceSource
             if (e.Battery is null)
                 continue;
             string name = e.Name ?? $"Bluetooth {addr}";
-            var kind = KindFromCod(e.Cod) ?? Kinds.FromName(name, DeviceKind.Headset);
+            // Klasa Bluetooth nie odróżnia słuchawek nausznych od dousznych – rozstrzyga nazwa.
+            var kind = KindFromCod(e.Cod) is { } k and not DeviceKind.Headset ? k : Kinds.FromName(name, DeviceKind.Headset);
             var reading = e.Connected
                 ? new BatteryReading(DeviceState.Online, Math.Clamp(e.Battery.Value, 0, 100), false, name)
                 : BatteryReading.Offline(name);

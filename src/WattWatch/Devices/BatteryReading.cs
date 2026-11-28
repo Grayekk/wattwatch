@@ -1,6 +1,6 @@
 namespace WattWatch.Devices;
 
-public enum DeviceKind { Mouse, Keyboard, Headset, Gamepad }
+public enum DeviceKind { Mouse, Keyboard, Headset, Earbuds, Gamepad }
 
 public enum DeviceState
 {
@@ -45,8 +45,11 @@ public static class Kinds
             return DeviceKind.Mouse;
         if (n.Contains("keyboard") || n.Contains("klawiatura") || n.Contains("keys"))
             return DeviceKind.Keyboard;
-        if (n.Contains("buds") || n.Contains("headset") || n.Contains("headphone") || n.Contains("earbud") ||
-            n.Contains("airpods") || n.Contains("słuchawki"))
+        // douszne: „buds” (MeloBuds, Galaxy Buds, Pixel Buds…), AirPods, „TWS”, „in-ear”
+        if (n.Contains("buds") || n.Contains("pods") || n.Contains("tws") || n.Contains("in-ear") ||
+            n.Contains("earphone") || n.Contains("douszne"))
+            return DeviceKind.Earbuds;
+        if (n.Contains("headset") || n.Contains("headphone") || n.Contains("słuchawki"))
             return DeviceKind.Headset;
         return fallback;
     }

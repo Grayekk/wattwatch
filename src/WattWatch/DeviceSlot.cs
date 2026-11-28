@@ -11,7 +11,8 @@ public sealed class DeviceSlot(string id, KnownDevice known)
     public bool LowBatteryNotified { get; set; }
 
     public string Name => Known.Name;
-    public DeviceKind Kind => Known.Kind;
+    public DeviceKind Kind => Known.KindOverride ?? Known.Kind;
+    public DeviceKind DetectedKind => Known.Kind;
     public int? LastKnownPercent => Known.LastPercent;
     public DateTime? LastSeen => Known.LastSeen;
     public bool Online => Reading.State == DeviceState.Online;
@@ -37,6 +38,7 @@ public sealed class DeviceSlot(string id, KnownDevice known)
         DeviceKind.Mouse => L.Mouse,
         DeviceKind.Keyboard => L.Keyboard,
         DeviceKind.Gamepad => L.Gamepad,
+        DeviceKind.Earbuds => L.Earbuds,
         _ => L.Headset,
     };
 

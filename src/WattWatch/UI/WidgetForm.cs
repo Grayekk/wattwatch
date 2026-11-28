@@ -268,9 +268,8 @@ public sealed class WidgetForm : Form
             var circle = new RectangleF(row.X, row.Y + (row.Height - cs) / 2, cs, cs);
             using (var cb = new SolidBrush(_p.Hover))
                 g.FillEllipse(cb, circle);
-            string glyph = Glyphs.For(slot.Kind);
-            TextRenderer.DrawText(g, glyph, f.Glyph, Rectangle.Round(circle), online ? _p.Text : _p.Disabled,
-                flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            float inset = cs * 0.24f;
+            TrayIconRenderer.DrawKindIcon(g, slot.Kind, RectangleF.Inflate(circle, -inset, -inset), online ? _p.Text : _p.Disabled);
 
             float textX = circle.Right + 10 * s;
             float right = row.Right - 4 * s;

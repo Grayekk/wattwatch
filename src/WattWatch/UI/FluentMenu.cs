@@ -309,12 +309,8 @@ public sealed class DeviceCardItem : ToolStripItem
         var circle = new RectangleF(card.X + 10 * s, card.Y + (card.Height - cs) / 2, cs, cs);
         using (var cb = new SolidBrush(p.Background))
             g.FillEllipse(cb, circle);
-        using (var gf = new Font(Glyphs.Family, 17f * s, GraphicsUnit.Pixel))
-        {
-            string glyph = Glyphs.For(_slot.Kind);
-            TextRenderer.DrawText(g, glyph, gf, Rectangle.Round(circle), online ? p.Text : p.Disabled,
-                flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        }
+        float inset = cs * 0.24f;
+        TrayIconRenderer.DrawKindIcon(g, _slot.Kind, RectangleF.Inflate(circle, -inset, -inset), online ? p.Text : p.Disabled);
 
         float textX = circle.Right + 10 * s;
         float right = card.Right - 12 * s;

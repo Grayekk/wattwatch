@@ -47,6 +47,15 @@ public static class L
     public static string Headset => T("Słuchawki", "Headset");
     public static string Keyboard => T("Klawiatura", "Keyboard");
     public static string Gamepad => T("Pad", "Controller");
+    public static string Earbuds => T("Słuchawki douszne", "Earbuds");
+    public static string KindName(global::WattWatch.Devices.DeviceKind k) => k switch
+    {
+        global::WattWatch.Devices.DeviceKind.Mouse => Mouse,
+        global::WattWatch.Devices.DeviceKind.Keyboard => Keyboard,
+        global::WattWatch.Devices.DeviceKind.Gamepad => Gamepad,
+        global::WattWatch.Devices.DeviceKind.Earbuds => Earbuds,
+        _ => Headset,
+    };
     public static string XboxPad => T("Pad Xbox", "Xbox controller");
     public static string Approx => T("około", "about");
 
@@ -90,7 +99,12 @@ public static class L
     public static string NoActiveDevices => T("Brak włączonych urządzeń", "No devices switched on");
     public static string SupportedHint => T("Logitech, Razer, pady Xbox, Bluetooth", "Logitech, Razer, Xbox controllers, Bluetooth");
     public static string StylePercent => T("Procent", "Percentage");
-    public static string StyleSymbol => T("Ikona urządzenia wypełniona jak bateria", "Device icon filled like a battery");
+    public static string StyleSymbol => T("Ikona wypełniona jak bateria", "Icon filled like a battery");
+    public static string TrayModeSingle => T("Jedna ikona WattWatch (najniższy poziom)", "One WattWatch icon (lowest level)");
+    public static string TrayModePerDevice => T("Osobna ikona dla każdego urządzenia", "Separate icon for each device");
+    public static string ShowDevice => T("Pokazuj", "Show");
+    public static string IconAuto(string detected) => T($"Ikona automatycznie ({detected})", $"Icon: automatic ({detected})");
+    public static string IconOf(string kind) => T($"Ikona: {kind}", $"Icon: {kind}");
     public static string ShowMouseIcon => T("Pokaż ikonę myszy", "Show mouse icon");
     public static string ShowHeadsetIcon => T("Pokaż ikonę słuchawek", "Show headset icon");
     public static string PinIcons => T("Przypnij ikony obok zegara…", "Pin icons next to the clock…");

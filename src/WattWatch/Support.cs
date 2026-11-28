@@ -59,6 +59,14 @@ public enum TrayIconStyle
     Symbol,
 }
 
+public enum TrayMode
+{
+    /// <summary>Jedna ikona WattWatch – pokazuje najniższy poziom, w dymku wszystkie urządzenia.</summary>
+    Single,
+    /// <summary>Osobna ikona dla każdego urządzenia.</summary>
+    PerDevice,
+}
+
 public enum WidgetStyle
 {
     /// <summary>Nazwy, stan słownie i paski.</summary>
@@ -76,6 +84,7 @@ public sealed class Settings
 
     public int PollSeconds { get; set; } = 60;
     public TrayIconStyle IconStyle { get; set; } = TrayIconStyle.Percent;
+    public TrayMode TrayMode { get; set; } = TrayMode.Single;
     /// <summary>Wyłączone / niepodłączone urządzenia znikają z paska i widgetu.</summary>
     public bool HideOffline { get; set; } = true;
 
@@ -150,6 +159,8 @@ public sealed class KnownDevice
 {
     public string Name { get; set; } = "";
     public Devices.DeviceKind Kind { get; set; }
+    /// <summary>Ikona wybrana ręcznie (null = wykryta automatycznie).</summary>
+    public Devices.DeviceKind? KindOverride { get; set; }
     public bool Hidden { get; set; }
     public int? LastPercent { get; set; }
     public DateTime? LastSeen { get; set; }

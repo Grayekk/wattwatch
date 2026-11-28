@@ -128,34 +128,47 @@ public static class TrayIconRenderer
             }
             case DeviceKind.Gamepad:
             {
-                // korpus z dwoma uchwytami
-                using var path = new GraphicsPath { FillMode = FillMode.Winding };
-                path.AddPath(UI.FluentMenu.RoundedPath(new RectangleF(1.5f, 3.5f, 13, 7), 3.5f), false);
-                path.AddEllipse(0.5f, 5.5f, 5.5f, 9f);
-                path.AddEllipse(10f, 5.5f, 5.5f, 9f);
-                var bounds = new RectangleF(0.5f, 3.5f, 15, 11);
-                using (var region = new Region(path))
-                {
-                    var clip = g.Clip;
-                    g.SetClip(region, CombineMode.Intersect);
-                    using (var eb = new SolidBrush(empty)) g.FillRectangle(eb, bounds);
-                    float h = bounds.Height * Math.Clamp(percent, 0, 100) / 100f;
-                    using (var fb = new SolidBrush(fill)) g.FillRectangle(fb, bounds.X, bounds.Bottom - h, bounds.Width, h);
-                    g.Clip = clip;
-                }
-                using var pen = new Pen(outline, 1.3f);
-                // kontur: obrys sumy kształtów (bez wewnętrznych linii)
-                using (var outlinePath = (GraphicsPath)path.Clone())
-                {
-                    outlinePath.Widen(pen);
-                    using var ob = new SolidBrush(outline);
-                    using var inside = new Region(outlinePath);
-                    inside.Exclude(path);
-                    g.FillRegion(ob, inside);
-                }
+                // kontroler w stylu Xbox: górna krawędź, dwa uchwyty, wcięcie pośrodku
+                using var path = new GraphicsPath();
+                path.AddBezier(4.5f, 3.5f, 6.5f, 3f, 9.5f, 3f, 11.5f, 3.5f);
+                path.AddBezier(11.5f, 3.5f, 14.5f, 4f, 15.6f, 8f, 15.4f, 12.5f);
+                path.AddBezier(15.4f, 12.5f, 15.2f, 14.8f, 12.6f, 15.2f, 11.6f, 13.2f);
+                path.AddBezier(11.6f, 13.2f, 10.8f, 11.8f, 10f, 11f, 8f, 11f);
+                path.AddBezier(8f, 11f, 6f, 11f, 5.2f, 11.8f, 4.4f, 13.2f);
+                path.AddBezier(4.4f, 13.2f, 3.4f, 15.2f, 0.8f, 14.8f, 0.6f, 12.5f);
+                path.AddBezier(0.6f, 12.5f, 0.4f, 8f, 1.5f, 4f, 4.5f, 3.5f);
+                path.CloseFigure();
+                FillLevel(g, path, new RectangleF(0.5f, 3f, 15f, 12.5f), percent, fill, empty);
+                OutlineOf(g, path, outline, 1.3f);
                 using var dots = new SolidBrush(outline);
-                g.FillEllipse(dots, 3.6f, 5.6f, 2f, 2f);   // gałka
-                g.FillEllipse(dots, 10.4f, 5.6f, 2f, 2f);  // przyciski
+                g.FillEllipse(dots, 3.3f, 5.6f, 2.4f, 2.4f);                 // gałka
+                g.FillEllipse(dots, 10.6f, 5.1f, 1.5f, 1.5f);                // przyciski
+                g.FillEllipse(dots, 12.0f, 6.5f, 1.5f, 1.5f);
+                g.FillEllipse(dots, 9.2f, 6.5f, 1.5f, 1.5f);
+                break;
+            }
+            case DeviceKind.Earbuds:
+            {
+                // dwie słuchawki douszne: główka + nóżka (lewa z nóżką po prawej, prawa – lustrzanie)
+                foreach (var (x, mirror) in new[] { (0.5f, false), (9.5f, true) })
+                {
+                    using var bud = new GraphicsPath { FillMode = FillMode.Winding };
+                    bud.AddEllipse(x, 1f, 6f, 6f);
+                    bud.AddPath(UI.FluentMenu.RoundedPath(new RectangleF(mirror ? x + 0.5f : x + 3.5f, 4f, 2f, 11f), 1f), false);
+                    FillLevel(g, bud, new RectangleF(x, 1f, 6f, 14f), percent, fill, empty);
+                    OutlineOf(g, bud, outline, 1.2f);
+                }
+                break;
+            }
+            case (DeviceKind)(-1): // bateria – ikona zbiorcza WattWatch
+            {
+                var body = new RectangleF(3.5f, 2.5f, 9f, 13f);
+                using var path = UI.FluentMenu.RoundedPath(body, 2f);
+                FillLevel(g, path, body, percent, fill, empty);
+                using var pen = new Pen(outline, 1.4f);
+                g.DrawPath(pen, path);
+                using var cap = new SolidBrush(outline);
+                g.FillRectangle(cap, 6f, 0.5f, 4f, 2f);
                 break;
             }
             default: // słuchawki
@@ -176,11 +189,41 @@ public static class TrayIconRenderer
         g.Restore(state);
     }
 
+    /// <summary>Sama bateria (ikona zbiorcza) – rysowana przez <see cref="DrawSilhouette"/>.</summary>
+    public const DeviceKind BatteryShape = (DeviceKind)(-1);
+
+    /// <summary>Kontur sumy kształtów (bez linii wewnętrznych tam, gdzie kształty się łączą).</summary>
+    private static void OutlineOf(Graphics g, GraphicsPath path, Color color, float width)
+    {
+        using var pen = new Pen(color, width);
+        using var widened = (GraphicsPath)path.Clone();
+        widened.Widen(pen);
+        using var ring = new Region(widened);
+        ring.Exclude(path);
+        using var b = new SolidBrush(color);
+        g.FillRegion(b, ring);
+    }
+
+    /// <summary>Ikona rodzaju urządzenia do menu i widgetu: ten sam kształt co na pasku, sam kontur.</summary>
+    public static void DrawKindIcon(Graphics g, DeviceKind kind, RectangleF box, Color color) =>
+        DrawSilhouette(g, kind, 0, Color.Transparent, color, Color.Transparent, box);
+
+    public static Bitmap KindImage(DeviceKind kind, Color color, int px)
+    {
+        var bmp = new Bitmap(px, px, PixelFormat.Format32bppArgb);
+        using var g = Graphics.FromImage(bmp);
+        DrawKindIcon(g, kind, new RectangleF(0, 0, px, px), color);
+        return bmp;
+    }
+
     private static void FillLevel(Graphics g, GraphicsPath shape, RectangleF r, int percent, Color fill, Color empty)
     {
-        using (var eb = new SolidBrush(empty))
+        if (empty.A > 0)
+        {
+            using var eb = new SolidBrush(empty);
             g.FillPath(eb, shape);
-        if (percent <= 0)
+        }
+        if (percent <= 0 || fill.A == 0)
             return;
         float h = r.Height * Math.Clamp(percent, 0, 100) / 100f;
         var clip = g.Clip;
