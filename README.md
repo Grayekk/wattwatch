@@ -7,40 +7,51 @@ Procent baterii myszy <b>Logitech G Pro X Superlight 2</b> i słuchawek <b>Razer
 na pasku zadań Windows – obok zegara – oraz w małym widgecie na pulpicie.
 </p>
 
-<p align="center"><img src="docs/tray-icons.png" width="520" alt="Ikony w zasobniku: 29%, 100%, 8%, ładowanie 50%, uśpione"></p>
-<p align="center"><img src="docs/widget.png" alt="Widget na pulpicie"></p>
+<p align="center">
+  <img src="docs/menu.png" alt="Menu aplikacji: karty urządzeń z procentem i przełączniki ustawień">
+  &nbsp;&nbsp;
+  <img src="docs/widget.png" alt="Widget na pulpicie">
+</p>
 
 ## Funkcje
 
-- **Dwie ikonki w zasobniku** z liczbą procent i paskiem poziomu – osobno dla myszy i słuchawek.
-  - kolor paska: zielony / pomarańczowy (≤ 35%) / czerwony (≤ 15%), zielona cyfra = ładowanie,
-  - szara cyfra = urządzenie śpi (pokazuje ostatni znany poziom),
-  - dopasowanie do jasnego/ciemnego paska zadań i skalowania DPI.
-- **Widget na pulpicie** – przeciągalny, zaokrąglony, może być zawsze na wierzchu. Włączasz go
-  lewym kliknięciem na ikonkę albo z menu.
-- **Powiadomienie o niskiej baterii** (domyślnie przy 15%).
-- **Autostart z Windows** – jedno kliknięcie w menu.
-- Działa **bez Logitech G HUB i bez Razer Synapse** (ale nie przeszkadza im, jeśli są uruchomione).
-- Jeden mały plik `.exe`, bez instalatora, bez zbierania danych.
+- **Dwie ikonki obok zegara** – osobno mysz i słuchawki, z paskiem poziomu na dole.
+  Trzy style do wyboru (*Ikony na pasku zadań* w menu), żeby od razu było widać, która ikonka jest która:
+
+  <img src="docs/tray-icons.png" width="420" alt="Style ikon: sam procent, procent z symbolem urządzenia, sam symbol">
+
+  | Wiersz | Styl | Kiedy |
+  |---|---|---|
+  | 1 | **Sam procent** | najczytelniejsza liczba |
+  | 2 | **Procent z symbolem** | mały symbol myszy / słuchawek nad liczbą |
+  | 3 | **Symbol urządzenia** | od razu widać co jest czym, procent w dymku po najechaniu |
+
+  Kolory: zielony / pomarańczowy (≤ 35%) / czerwony (≤ 15%), zielona cyfra = ładowanie, szara = urządzenie
+  wyłączone (ostatni znany poziom). Dymek zawsze zaczyna się od „Mysz:” / „Słuchawki:”.
+- **Menu w stylu Windows 11** – lewy lub prawy klik na ikonkę: karty obu urządzeń (procent, stan słownie,
+  pasek), przełączniki ustawień, motyw jasny/ciemny jak w systemie.
+- **Widget na pulpicie** – przeciągalny, może być zawsze na wierzchu.
+- **Odświeżanie** co 30 s, 1, 2, 5, 15, 30, 45 minut albo co godzinę.
+- **Powiadomienie o niskiej baterii** (przy 15%) i **autostart z Windows**.
+- Działa **bez Logitech G HUB i bez Razer Synapse** (i nie przeszkadza im).
+- Lekka: ~13 MB pamięci prywatnej, zero CPU między odczytami, bez instalatora i bez zbierania danych.
 
 ## Instalacja
 
-1. Pobierz `TrackerBaterii.exe` z zakładki [**Releases**](../../releases/latest):
-   - `TrackerBaterii.exe` – samodzielny (~50 MB), działa od razu,
+1. Pobierz z zakładki [**Releases**](../../releases/latest):
+   - `TrackerBaterii.zip` – samodzielny `.exe`, działa od razu,
    - `TrackerBaterii-lite.exe` – ~300 KB, wymaga [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
-2. Wrzuć plik w dowolne miejsce (np. `C:\Programy\TrackerBaterii\`) i uruchom.
-3. W menu (prawy klik na ikonkę) zaznacz **„Uruchamiaj razem z Windows”**.
+2. Wrzuć plik w stałe miejsce (np. `C:\Programy\TrackerBaterii\`) i uruchom.
+3. W menu włącz **„Uruchamiaj razem z Windows”**.
 
-> Windows przy pierwszym uruchomieniu może pokazać okno SmartScreen („Nieznany wydawca”) – plik nie jest
+> Windows przy pierwszym uruchomieniu może pokazać SmartScreen („Nieznany wydawca”) – plik nie jest
 > podpisany certyfikatem. Kliknij **Więcej informacji → Uruchom mimo to**.
 
 ### Procenty mają być widoczne obok zegara
 
-Windows 11 chowa nowe ikonki pod strzałką `^`. Żeby były zawsze widoczne:
-
-- przeciągnij obie ikonki ze strzałki `^` na pasek, **albo**
-- *Ustawienia → Personalizacja → Pasek zadań → Inne ikony na pasku zadań* → włącz **Tracker Baterii**
-  (w menu aplikacji jest skrót „Przypnij ikony do paska zadań…”).
+Windows 11 chowa nowe ikonki pod strzałką `^`. Przeciągnij je na pasek albo włącz je w
+*Ustawienia → Personalizacja → Pasek zadań → Inne ikony na pasku zadań*
+(skrót: menu → *Ikony na pasku zadań* → *Przypnij ikony obok zegara…*).
 
 ## Obsługiwane urządzenia
 
@@ -50,20 +61,9 @@ Windows 11 chowa nowe ikonki pod strzałką `^`. Żeby były zawsze widoczne:
 | Inne myszy Logitech z HID++ 2.0 | odbiornik LIGHTSPEED / Unifying / kabel | `0x1004` lub `0x1000` Battery Status |
 | Razer BlackShark V2 Pro (2023) | odbiornik 2.4 GHz (`1532:0555`) | protokół „PA” (raporty 64 B, Report ID `0x02`) |
 
-Superlight 2 po chwili bez ruchu usypia i wtedy nie odpowiada – aplikacja pokazuje wtedy ostatni znany
-poziom na szaro i ponawia odczyt co 15 s, aż mysz się obudzi.
-
-## Menu
-
-Prawy klik na ikonkę (lub na widget):
-
-- aktualny stan obu urządzeń,
-- *Odśwież teraz*,
-- *Widget na pulpicie*, *Widget zawsze na wierzchu*,
-- *Ikony na pasku zadań* – można ukryć jedną z ikonek,
-- *Odświeżanie* – co 30 s / 1 min / 2 min / 5 min,
-- *Powiadomienia o niskiej baterii*, *Uruchamiaj razem z Windows*,
-- *Otwórz folder z logami* – `%APPDATA%\TrackerBaterii` (tam też `settings.json`).
+Uśpiona Superlight 2 odpowiada z opóźnieniem 0,6–1,2 s (odbiornik musi ją wybudzić) – aplikacja na to
+czeka. Gdy urządzenie jest wyłączone, odbiornik od razu zgłasza błąd, więc nic nie wisi; aplikacja
+pokazuje wtedy ostatni poziom na szaro i ponawia odczyt coraz rzadziej (15 s, 30 s, 1 min, …).
 
 ## Budowanie ze źródeł
 
@@ -88,7 +88,8 @@ src/TrackerBaterii/
 ├─ Hid/HidDevice.cs               – dostęp do HID przez Win32 (SetupAPI + hid.dll), bez zależności
 ├─ Devices/LogitechProvider.cs    – HID++ 2.0 (Logitech)
 ├─ Devices/RazerHeadsetProvider.cs – protokół PA (Razer BlackShark V2 Pro 2023)
-├─ UI/TrayIconRenderer.cs         – rysowanie ikonek z procentami
+├─ UI/TrayIconRenderer.cs         – rysowanie ikonek (3 style)
+├─ UI/FluentMenu.cs               – menu w stylu Windows 11 (karty, przełączniki, renderer)
 ├─ UI/WidgetForm.cs               – widget na pulpicie
 └─ TrayApp.cs                     – zasobnik, menu, odświeżanie, powiadomienia
 ```

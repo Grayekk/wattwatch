@@ -35,9 +35,26 @@ public static class Log
     }
 }
 
+public enum TrayIconStyle
+{
+    /// <summary>Sama liczba procent z paskiem.</summary>
+    Percent,
+    /// <summary>Mały symbol urządzenia nad liczbą.</summary>
+    PercentWithSymbol,
+    /// <summary>Duży symbol urządzenia z paskiem (procent w dymku).</summary>
+    Symbol,
+}
+
 public sealed class Settings
 {
+    public static readonly (int Seconds, string Label)[] PollOptions =
+    [
+        (30, "30 sekund"), (60, "1 minuta"), (120, "2 minuty"), (300, "5 minut"),
+        (900, "15 minut"), (1800, "30 minut"), (2700, "45 minut"), (3600, "1 godzina"),
+    ];
+
     public int PollSeconds { get; set; } = 60;
+    public TrayIconStyle IconStyle { get; set; } = TrayIconStyle.Percent;
     public bool ShowMouseIcon { get; set; } = true;
     public bool ShowHeadsetIcon { get; set; } = true;
     public bool ShowWidget { get; set; }
@@ -52,14 +69,18 @@ public sealed class Settings
     public Dictionary<string, LastKnown> LastKnown { get; set; } = new();
 
     private static readonly string FilePath = Path.Combine(AppPaths.DataDir, "settings.json");
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
+    };
 
     public static Settings Load()
     {
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Options) ?? new Settings();
         }
         catch (Exception ex)
         {

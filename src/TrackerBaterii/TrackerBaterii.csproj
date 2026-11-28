@@ -15,6 +15,13 @@
     <Description>Poziom baterii myszy Logitech i słuchawek Razer w zasobniku systemowym</Description>
     <Copyright>MIT License</Copyright>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+
+    <!-- Mniejsze zużycie pamięci (aplikacja cały czas siedzi w zasobniku):
+         bez ICU, bez współbieżnego GC i bez dynamicznego PGO. Zmierzone: ~13 MB pamięci prywatnej.
+         Uwaga: NIE włączać EnableCompressionInSingleFile – rozpakowanie do RAM to +40 MB. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>

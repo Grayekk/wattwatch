@@ -8,16 +8,24 @@ namespace TrackerBaterii.Devices;
 /// Działa przez odbiornik LIGHTSPEED (indeksy urządzeń 1..6) oraz po kablu (indeks 0xFF).
 /// Używa funkcji UNIFIED_BATTERY (0x1004), a jako zapasowej BATTERY_STATUS (0x1000).
 /// </summary>
+/// <remarks>
+/// Uśpiona Superlight 2 odpowiada dopiero po 0,6–1,2 s (odbiornik musi ją wybudzić), dlatego limit
+/// czasu jest długi. Gdy urządzenia nie ma (wyłączone / pusty slot), odbiornik od razu odsyła błąd
+/// HID++ 1.0 (0x8F) w krótkim raporcie 0x10 – nasłuchujemy go na drugiej kolekcji, by nie czekać
+/// do końca limitu.
+/// </remarks>
 public sealed class LogitechProvider : IBatteryProvider
 {
     private const ushort VendorId = 0x046D;
+    private const byte ReportShort = 0x10;
     private const byte ReportLong = 0x11;
     private const int LongLength = 20;
     private const byte SoftwareId = 0x0A;
     private const ushort FeatureDeviceName = 0x0005;
     private const ushort FeatureUnifiedBattery = 0x1004;
     private const ushort FeatureBatteryStatus = 0x1000;
-    private const int TimeoutMs = 400;
+    private const int TimeoutMs = 2500;
+    private const int SliceMs = 30;
 
     private sealed record Target(string Path, byte DeviceIndex, byte FeatureIndex, ushort Feature, string Name);
 
@@ -28,7 +36,8 @@ public sealed class LogitechProvider : IBatteryProvider
 
     public BatteryReading Read()
     {
-        var candidates = HidDevice.Enumerate(VendorId)
+        var all = HidDevice.Enumerate(VendorId);
+        var candidates = all
             .Where(d => d.UsagePage == 0xFF00 && d.Usage == 0x0002 && d.OutputReportLength >= LongLength)
             .ToList();
         if (candidates.Count == 0)
@@ -38,13 +47,12 @@ public sealed class LogitechProvider : IBatteryProvider
         }
 
         // Szybka ścieżka: znane już urządzenie.
-        if (_target is not null && candidates.Any(c => c.Path == _target.Path))
+        if (_target is not null && candidates.FirstOrDefault(c => c.Path == _target.Path) is { } known)
         {
-            var info = candidates.First(c => c.Path == _target.Path);
             try
             {
-                using var dev = HidDevice.Open(info);
-                var r = ReadBattery(dev, _target);
+                using var ch = Channel.Open(known, all);
+                var r = ReadBattery(ch, _target);
                 if (r is not null)
                     return r;
             }
@@ -60,17 +68,17 @@ public sealed class LogitechProvider : IBatteryProvider
         {
             try
             {
-                using var dev = HidDevice.Open(info);
+                using var ch = Channel.Open(info, all);
                 bool isReceiver = info.ProductId is >= 0xC500 and <= 0xC5FF;
                 byte[] indices = isReceiver ? [1, 2, 3, 4, 5, 6] : [0xFF];
                 foreach (byte idx in indices)
                 {
-                    var target = Probe(dev, info.Path, idx);
+                    var target = Probe(ch, info.Path, idx);
                     if (target is null)
                         continue;
                     _target = target;
                     Log.Write($"Logitech: znaleziono \"{target.Name}\" (PID {info.ProductId:X4}, indeks {idx}, funkcja {target.Feature:X4})");
-                    return ReadBattery(dev, target) ?? BatteryReading.Offline(target.Name);
+                    return ReadBattery(ch, target) ?? BatteryReading.Offline(target.Name);
                 }
             }
             catch (Exception ex)
@@ -79,24 +87,25 @@ public sealed class LogitechProvider : IBatteryProvider
             }
         }
 
-        // Odbiornik jest, ale mysz nie odpowiada (najczęściej śpi).
+        // Odbiornik jest, ale mysz nie odpowiada (wyłączona albo poza zasięgiem).
         return BatteryReading.Offline();
     }
 
-    private static Target? Probe(HidDevice dev, string path, byte idx)
+    private static Target? Probe(Channel ch, string path, byte idx)
     {
-        dev.Drain();
         ushort feature = FeatureUnifiedBattery;
-        byte? featIdx = GetFeatureIndex(dev, idx, FeatureUnifiedBattery);
+        byte? featIdx = GetFeatureIndex(ch, idx, FeatureUnifiedBattery, out bool absent);
+        if (absent)
+            return null; // w tym slocie nie ma urządzenia – nie ma sensu pytać dalej
         if (featIdx is null)
         {
             feature = FeatureBatteryStatus;
-            featIdx = GetFeatureIndex(dev, idx, FeatureBatteryStatus);
+            featIdx = GetFeatureIndex(ch, idx, FeatureBatteryStatus, out _);
         }
         if (featIdx is null)
             return null;
 
-        string? raw = GetDeviceName(dev, idx);
+        string? raw = GetDeviceName(ch, idx);
         string name = raw switch
         {
             null or "" => "Logitech",
@@ -107,13 +116,12 @@ public sealed class LogitechProvider : IBatteryProvider
         return new Target(path, idx, featIdx.Value, feature, name);
     }
 
-    private static BatteryReading? ReadBattery(HidDevice dev, Target t)
+    private static BatteryReading? ReadBattery(Channel ch, Target t)
     {
-        dev.Drain();
         if (t.Feature == FeatureUnifiedBattery)
         {
             // getStatus: [0]=stan naładowania %, [1]=poziom (bity), [2]=ładowanie, [3]=zasilanie zewnętrzne
-            var p = Request(dev, t.DeviceIndex, t.FeatureIndex, 0x01);
+            var p = ch.Request(t.DeviceIndex, t.FeatureIndex, 0x01, out _);
             if (p is null)
                 return null;
             int percent = p[0];
@@ -128,7 +136,7 @@ public sealed class LogitechProvider : IBatteryProvider
         else
         {
             // getBatteryLevelStatus: [0]=poziom %, [1]=następny poziom, [2]=status
-            var p = Request(dev, t.DeviceIndex, t.FeatureIndex, 0x00);
+            var p = ch.Request(t.DeviceIndex, t.FeatureIndex, 0x00, out _);
             if (p is null)
                 return null;
             bool charging = p[2] is 1 or 2 or 3;
@@ -136,69 +144,124 @@ public sealed class LogitechProvider : IBatteryProvider
         }
     }
 
-    private static byte? GetFeatureIndex(HidDevice dev, byte idx, ushort feature)
+    private static byte? GetFeatureIndex(Channel ch, byte idx, ushort feature, out bool absent)
     {
-        var p = Request(dev, idx, 0x00, 0x00, (byte)(feature >> 8), (byte)feature);
+        var p = ch.Request(idx, 0x00, 0x00, out absent, (byte)(feature >> 8), (byte)feature);
         if (p is null || p[0] == 0)
             return null;
         return p[0];
     }
 
-    private static string? GetDeviceName(HidDevice dev, byte idx)
+    private static string? GetDeviceName(Channel ch, byte idx)
     {
-        byte? fi = GetFeatureIndex(dev, idx, FeatureDeviceName);
+        byte? fi = GetFeatureIndex(ch, idx, FeatureDeviceName, out _);
         if (fi is null)
             return null;
-        var countReply = Request(dev, idx, fi.Value, 0x00);
+        var countReply = ch.Request(idx, fi.Value, 0x00, out _);
         if (countReply is null)
             return null;
         int length = countReply[0];
         var sb = new StringBuilder();
         while (sb.Length < length)
         {
-            var chunk = Request(dev, idx, fi.Value, 0x01, (byte)sb.Length);
-            if (chunk is null)
+            var chunk = ch.Request(idx, fi.Value, 0x01, out _, (byte)sb.Length);
+            if (chunk is null || chunk[0] == 0)
                 break;
             foreach (byte b in chunk)
             {
                 if (b == 0 || sb.Length >= length) break;
                 sb.Append((char)b);
             }
-            if (chunk[0] == 0) break;
         }
         return sb.ToString().Trim();
     }
 
-    /// <summary>Wysyła żądanie HID++ 2.0 i zwraca 16 bajtów parametrów odpowiedzi (null = błąd/brak odpowiedzi).</summary>
-    private static byte[]? Request(HidDevice dev, byte deviceIndex, byte featureIndex, byte function, params byte[] args)
+    /// <summary>Para uchwytów: długa kolekcja HID++ (żądania/odpowiedzi) i krótka (błędy HID++ 1.0).</summary>
+    private sealed class Channel : IDisposable
     {
-        byte fnSw = (byte)((function << 4) | SoftwareId);
-        var msg = new byte[LongLength];
-        msg[0] = ReportLong;
-        msg[1] = deviceIndex;
-        msg[2] = featureIndex;
-        msg[3] = fnSw;
-        args.CopyTo(msg, 4);
+        private readonly HidDevice _long;
+        private readonly HidDevice? _short;
 
-        if (!dev.Write(msg))
-            return null;
-
-        var deadline = Environment.TickCount64 + TimeoutMs;
-        while (true)
+        private Channel(HidDevice longDev, HidDevice? shortDev)
         {
-            int left = (int)(deadline - Environment.TickCount64);
-            if (left <= 0)
+            _long = longDev;
+            _short = shortDev;
+        }
+
+        public static Channel Open(HidDeviceInfo longInfo, List<HidDeviceInfo> all)
+        {
+            var longDev = HidDevice.Open(longInfo);
+            HidDevice? shortDev = null;
+            // Krótka kolekcja tego samego interfejsu ma tę samą ścieżkę poza sufiksem &col0X.
+            var shortInfo = all.FirstOrDefault(d => d.ProductId == longInfo.ProductId && d.UsagePage == 0xFF00 && d.Usage == 0x0001
+                && SameInterface(d.Path, longInfo.Path));
+            if (shortInfo is not null)
+            {
+                try { shortDev = HidDevice.Open(shortInfo); }
+                catch { /* bez szybkiego wykrywania błędów też działa */ }
+            }
+            return new Channel(longDev, shortDev);
+        }
+
+        private static bool SameInterface(string a, string b)
+        {
+            static string Strip(string p)
+            {
+                int i = p.IndexOf("&col", StringComparison.OrdinalIgnoreCase);
+                return i < 0 ? p : p[..i];
+            }
+            return Strip(a).Equals(Strip(b), StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Wysyła żądanie HID++ 2.0 i zwraca 16 bajtów parametrów odpowiedzi.
+        /// <paramref name="absent"/> = odbiornik zgłosił, że pod tym indeksem nie ma (podłączonego) urządzenia.
+        /// </summary>
+        public byte[]? Request(byte deviceIndex, byte featureIndex, byte function, out bool absent, params byte[] args)
+        {
+            absent = false;
+            byte fnSw = (byte)((function << 4) | SoftwareId);
+            var msg = new byte[LongLength];
+            msg[0] = ReportLong;
+            msg[1] = deviceIndex;
+            msg[2] = featureIndex;
+            msg[3] = fnSw;
+            args.CopyTo(msg, 4);
+
+            _long.Drain();
+            _short?.Drain();
+            if (!_long.Write(msg))
                 return null;
-            var r = dev.Read(left);
-            if (r is null)
-                return null;
-            if (r.Length < LongLength || r[0] != ReportLong || r[1] != deviceIndex)
-                continue;
-            if (r[2] == featureIndex && r[3] == fnSw)
-                return r[4..LongLength];
-            // Błąd HID++ 2.0: [2]=0xFF, [3]=indeks funkcji, [4]=fn/sw
-            if (r[2] == 0xFF && r[3] == featureIndex && r[4] == fnSw)
-                return null;
+
+            var deadline = Environment.TickCount64 + TimeoutMs;
+            while (Environment.TickCount64 < deadline)
+            {
+                var r = _long.Read(SliceMs);
+                if (r is { Length: >= LongLength } && r[0] == ReportLong && r[1] == deviceIndex)
+                {
+                    if (r[2] == featureIndex && r[3] == fnSw)
+                        return r[4..LongLength];
+                    // Błąd HID++ 2.0: [2]=0xFF, [3]=indeks funkcji, [4]=fn/sw
+                    if (r[2] == 0xFF && r[3] == featureIndex && r[4] == fnSw)
+                        return null;
+                }
+
+                // Błąd HID++ 1.0 od odbiornika: 10 <idx> 8F <sub-id> <adres> <kod>
+                var s = _short?.Read(1);
+                if (s is { Length: >= 6 } && s[0] == ReportShort && s[1] == deviceIndex && s[2] == 0x8F
+                    && s[3] == featureIndex && s[4] == fnSw)
+                {
+                    absent = true;
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        public void Dispose()
+        {
+            _long.Dispose();
+            _short?.Dispose();
         }
     }
 

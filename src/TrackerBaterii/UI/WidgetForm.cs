@@ -10,7 +10,24 @@ public sealed class WidgetForm : Form
 {
     private readonly IReadOnlyList<DeviceSlot> _slots;
     private readonly Settings _settings;
-    private bool _light;
+    private MenuPalette _p = MenuPalette.Dark;
+    private Fonts? _fonts;
+
+    /// <summary>Czcionki tworzone raz na DPI, a nie przy każdym malowaniu.</summary>
+    private sealed class Fonts(float s) : IDisposable
+    {
+        public float Scale { get; } = s;
+        public Font Glyph { get; } = new(Glyphs.Family, 17f * s, GraphicsUnit.Pixel);
+        public Font Bolt { get; } = new(Glyphs.Family, 13f * s, GraphicsUnit.Pixel);
+        public Font Name { get; } = new(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        public Font Sub { get; } = new(FluentMenu.UiFamily, 11.5f * s, GraphicsUnit.Pixel);
+        public Font Pct { get; } = new(FluentMenu.UiFamily, 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+
+        public void Dispose()
+        {
+            Glyph.Dispose(); Bolt.Dispose(); Name.Dispose(); Sub.Dispose(); Pct.Dispose();
+        }
+    }
 
     public WidgetForm(IReadOnlyList<DeviceSlot> slots, Settings settings, ContextMenuStrip menu)
     {
@@ -25,6 +42,7 @@ public sealed class WidgetForm : Form
         ContextMenuStrip = menu;
         Text = "Tracker Baterii";
         AutoScaleMode = AutoScaleMode.None;
+        AccessibleName = "Tracker Baterii – poziomy baterii";
 
         ApplyTheme();
         ApplySize();
@@ -51,6 +69,7 @@ public sealed class WidgetForm : Form
         base.OnHandleCreated(e);
         int round = 2; // DWMWCP_ROUND
         DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+        ApplyBorder();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -62,16 +81,24 @@ public sealed class WidgetForm : Form
 
     public void ApplyTheme()
     {
-        _light = Theme.LightApps;
-        BackColor = _light ? Color.FromArgb(243, 243, 243) : Color.FromArgb(32, 32, 32);
+        _p = Theme.LightApps ? MenuPalette.LightTheme : MenuPalette.Dark;
+        BackColor = _p.Background;
+        ApplyBorder();
         Invalidate();
+    }
+
+    private void ApplyBorder()
+    {
+        if (!IsHandleCreated) return;
+        int border = ColorTranslator.ToWin32(_p.Border);
+        DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
     }
 
     public void SetTopMost(bool value) => TopMost = value;
 
     private float S => DeviceDpi / 96f;
 
-    private void ApplySize() => ClientSize = new Size((int)(270 * S), (int)((16 + _slots.Count * 46) * S));
+    private void ApplySize() => ClientSize = new Size((int)(290 * S), (int)((8 + _slots.Count * 62) * S));
 
     private void PlaceInitially()
     {
@@ -107,92 +134,82 @@ public sealed class WidgetForm : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        float s = S;
+        if (_fonts is null || Math.Abs(_fonts.Scale - s) > 0.01f)
+        {
+            _fonts?.Dispose();
+            _fonts = new Fonts(s);
+        }
+        var f = _fonts;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
 
-        Color fg = _light ? Color.FromArgb(26, 26, 26) : Color.FromArgb(240, 240, 240);
-        Color dim = _light ? Color.FromArgb(100, 100, 100) : Color.FromArgb(160, 160, 160);
-        Color track = _light ? Color.FromArgb(220, 220, 220) : Color.FromArgb(60, 60, 60);
-
-        using var glyphFont = new Font(GlyphFamily(), 16f * S, GraphicsUnit.Pixel);
-        using var nameFont = new Font("Segoe UI", 12f * S, GraphicsUnit.Pixel);
-        using var pctFont = new Font("Segoe UI Semibold", 18f * S, GraphicsUnit.Pixel);
-        using var smallFont = new Font("Segoe UI", 11f * S, GraphicsUnit.Pixel);
-
-        float pad = 14 * S;
-        float rowH = 46 * S;
-        float y = 8 * S;
-
+        float y = 4 * s;
         foreach (var slot in _slots)
         {
             var reading = slot.Reading;
             bool online = reading.State == DeviceState.Online;
             int? pct = online ? reading.Percent : slot.LastKnownPercent;
+            var row = new RectangleF(10 * s, y, ClientSize.Width - 20 * s, 62 * s);
 
-            // Ikona urządzenia (Segoe Fluent Icons / MDL2)
-            string glyph = slot.Provider.Kind == DeviceKind.Mouse ? "" : "";
-            TextRenderer.DrawText(g, glyph, glyphFont, new Rectangle((int)pad, (int)(y + 6 * S), (int)(22 * S), (int)(22 * S)),
-                online ? fg : dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            // Symbol urządzenia w kółku
+            float cs = 34 * s;
+            var circle = new RectangleF(row.X, row.Y + (row.Height - cs) / 2, cs, cs);
+            using (var cb = new SolidBrush(_p.Hover))
+                g.FillEllipse(cb, circle);
+            string glyph = slot.Provider.Kind == DeviceKind.Mouse ? Glyphs.Mouse : Glyphs.Headset;
+            TextRenderer.DrawText(g, glyph, f.Glyph, Rectangle.Round(circle), online ? _p.Text : _p.Disabled,
+                flags | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-            float textX = pad + 32 * S;
-            float rightEdge = ClientSize.Width - pad;
+            float textX = circle.Right + 10 * s;
+            float right = row.Right - 4 * s;
 
-            // Procent
-            string pctText = pct is int p ? $"{p}%" : "–";
+            // Procent (+ glif błyskawicy przy ładowaniu)
+            string pctText = pct is int v ? $"{v}%" : "–";
+            var pctSize = TextRenderer.MeasureText(g, pctText, f.Pct, Size.Empty, flags);
+            float pctX = right - pctSize.Width;
+            Color pctColor = !online ? _p.Disabled : reading.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
+            TextRenderer.DrawText(g, pctText, f.Pct, new Point((int)pctX, (int)(row.Y + 11 * s)), pctColor, flags);
             if (online && reading.Charging)
-                pctText = "⚡" + pctText;
-            var pctSize = TextRenderer.MeasureText(g, pctText, pctFont, Size.Empty, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, pctText, pctFont, new Point((int)(rightEdge - pctSize.Width), (int)(y + 2 * S)),
-                online ? fg : dim, TextFormatFlags.NoPadding);
-
-            // Nazwa + status
-            string sub = reading.State switch
             {
-                DeviceState.Online => reading.Charging ? "Ładowanie" : slot.KindLabel,
-                DeviceState.Offline => slot.LastSeen is null ? "Uśpione / wyłączone" : $"Uśpione · ostatnio {slot.LastSeenText}",
-                _ => slot.LastSeen is null ? "Nie podłączono" : $"Odbiornik odłączony · {slot.LastSeenText}",
-            };
-            var nameRect = new Rectangle((int)textX, (int)(y + 2 * S), (int)(rightEdge - pctSize.Width - textX - 6 * S), (int)(16 * S));
-            TextRenderer.DrawText(g, slot.Name, nameFont, nameRect, fg, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, sub, smallFont, new Point((int)textX, (int)(y + 18 * S)), dim, TextFormatFlags.NoPadding);
-
-            // Pasek
-            float barY = y + 35 * S;
-            float barW = rightEdge - textX;
-            float barH = 4 * S;
-            FillRounded(g, track, textX, barY, barW, barH);
-            if (pct is int v && v > 0)
-            {
-                var c = online ? Theme.LevelColor(v, reading.Charging) : dim;
-                FillRounded(g, c, textX, barY, Math.Max(barH, barW * v / 100f), barH);
+                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)(pctX - 16 * s), (int)(row.Y + 17 * s)), _p.AccentText, flags);
+                pctX -= 18 * s;
             }
 
-            y += rowH;
+            // Nazwa i stan
+            string sub = reading.State switch
+            {
+                DeviceState.Online when reading.Charging => $"{slot.KindLabel} · ładowanie",
+                DeviceState.Online when reading.Percent <= 15 => $"{slot.KindLabel} · niski poziom",
+                DeviceState.Online => slot.KindLabel,
+                DeviceState.Offline => slot.LastSeen is null ? $"{slot.KindLabel} · wyłączone" : $"{slot.KindLabel} · wyłączone, ostatnio {slot.LastSeenText}",
+                _ => $"{slot.KindLabel} · brak odbiornika",
+            };
+            var nameRect = new Rectangle((int)textX, (int)(row.Y + 11 * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
+            TextRenderer.DrawText(g, slot.Name, f.Name, nameRect, _p.Text, flags | TextFormatFlags.EndEllipsis);
+            var subRect = new Rectangle((int)textX, (int)(row.Y + 29 * s), (int)(right - textX), (int)(15 * s));
+            TextRenderer.DrawText(g, sub, f.Sub, subRect, _p.Secondary, flags | TextFormatFlags.EndEllipsis);
+
+            // Pasek
+            float barY = row.Bottom - 13 * s, barH = 4 * s, barW = right - textX;
+            FluentMenu.FillRounded(g, _p.Track, new RectangleF(textX, barY, barW, barH), barH / 2);
+            if (pct is int lv && lv > 0)
+            {
+                var c = online ? _p.Level(lv, reading.Charging) : _p.Disabled;
+                FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, barW * lv / 100f), barH), barH / 2);
+            }
+
+            y += 62 * s;
         }
     }
 
-    private static void FillRounded(Graphics g, Color color, float x, float y, float w, float h)
+    protected override void Dispose(bool disposing)
     {
-        using var path = new GraphicsPath();
-        float r = h;
-        path.AddArc(x, y, r, r, 90, 180);
-        path.AddArc(x + w - r, y, r, r, 270, 180);
-        path.CloseFigure();
-        using var brush = new SolidBrush(color);
-        g.FillPath(brush, path);
-    }
-
-    private static string? _glyphFamily;
-
-    private static string GlyphFamily()
-    {
-        if (_glyphFamily is null)
-        {
-            using var fonts = new InstalledFontCollection();
-            _glyphFamily = fonts.Families.Any(f => f.Name == "Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-        }
-        return _glyphFamily;
+        if (disposing)
+            _fonts?.Dispose();
+        base.Dispose(disposing);
     }
 
     [DllImport("user32.dll")]
