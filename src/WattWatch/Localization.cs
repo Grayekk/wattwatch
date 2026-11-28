@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace TrackerBaterii;
+namespace WattWatch;
 
 public enum AppLanguage
 {
@@ -42,7 +42,7 @@ public static class L
     private static string T(string pl, string en) => En ? en : pl;
 
     // Ogólne
-    public static string AppName => T("Tracker Baterii", "Battery Tracker");
+    public static string AppName => T("WattWatch", "WattWatch");
     public static string Mouse => T("Mysz", "Mouse");
     public static string Headset => T("Słuchawki", "Headset");
 
@@ -90,7 +90,7 @@ public static class L
     public static string Language => T("Język / Language", "Language / Język");
     public static string LanguageAuto => T("Jak w systemie", "Same as Windows");
     public static string OpenDataFolder => T("Folder z ustawieniami i logami", "Settings & logs folder");
-    public static string Exit => T("Zamknij Tracker Baterii", "Exit Battery Tracker");
+    public static string Exit => T("Zamknij WattWatch", "Exit WattWatch");
 
     public static string Interval(int secs) => secs switch
     {
@@ -105,7 +105,7 @@ public static class L
         n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "minuty" : "minut";
 
     // Powiadomienia
-    public static string FirstRunTitle => T("Tracker Baterii działa", "Battery Tracker is running");
+    public static string FirstRunTitle => T("WattWatch działa", "WattWatch is running");
     public static string FirstRunBody => T(
         "Nie widzisz procentów obok zegara? Windows chowa nowe ikony pod strzałką ^. " +
         "Kliknij ikonę → „Ikony na pasku zadań” → „Przypnij ikony obok zegara”.",

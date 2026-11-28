@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.png" width="96" alt=""></p>
 
-<h1 align="center">Tracker Baterii</h1>
+<h1 align="center">WattWatch</h1>
 
 <p align="center"><a href="#english">English below</a> · interfejs po polsku i angielsku</p>
 
@@ -44,9 +44,9 @@ na pasku zadań Windows – obok zegara – oraz w małym widgecie na pulpicie.
 ## Instalacja
 
 1. Pobierz z zakładki [**Releases**](../../releases/latest):
-   - `TrackerBaterii.zip` – samodzielny `.exe`, działa od razu,
-   - `TrackerBaterii-lite.exe` – ~300 KB, wymaga [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
-2. Wrzuć plik w stałe miejsce (np. `C:\Programy\TrackerBaterii\`) i uruchom.
+   - `WattWatch.zip` – samodzielny `.exe`, działa od razu,
+   - `WattWatch-lite.exe` – ~300 KB, wymaga [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
+2. Wrzuć plik w stałe miejsce (np. `C:\Programy\WattWatch\`) i uruchom.
 3. W menu włącz **„Uruchamiaj razem z Windows”**.
 
 > Windows przy pierwszym uruchomieniu może pokazać SmartScreen („Nieznany wydawca”) – plik nie jest
@@ -64,15 +64,15 @@ Aplikacja **nie łączy się z internetem** i zapisuje tylko:
 
 | Co | Gdzie |
 |---|---|
-| ustawienia (`settings.json`, zapis atomowy) | `%APPDATA%\TrackerBaterii\` |
-| log (`log.txt`, max 256 KB + jedna kopia `.old`) | `%APPDATA%\TrackerBaterii\` |
-| autostart – tylko gdy go włączysz | rejestr `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → `TrackerBaterii` |
+| ustawienia (`settings.json`, zapis atomowy) | `%APPDATA%\WattWatch\` |
+| log (`log.txt`, max 256 KB + jedna kopia `.old`) | `%APPDATA%\WattWatch\` |
+| autostart – tylko gdy go włączysz | rejestr `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → `WattWatch` |
 
 Nic nie jest wypakowywane do `%TEMP%`, nie ma instalatora ani usług w tle. Jeśli przeniesiesz plik `.exe`,
 wpis autostartu sam poprawi ścieżkę przy następnym uruchomieniu.
 
 **Odinstalowanie:** wyłącz w menu „Uruchamiaj razem z Windows”, zamknij aplikację, usuń plik `.exe`
-i folder `%APPDATA%\TrackerBaterii`.
+i folder `%APPDATA%\WattWatch`.
 
 ## Obsługiwane urządzenia
 
@@ -91,12 +91,12 @@ pokazuje wtedy ostatni poziom na szaro i ponawia odczyt coraz rzadziej (15 s, 30
 Wymagany [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
-git clone https://github.com/Grayekk/tracker-baterii
-cd tracker-baterii
-dotnet run --project src/TrackerBaterii
+git clone https://github.com/Grayekk/wattwatch
+cd wattwatch
+dotnet run --project src/WattWatch
 
 # samodzielny plik .exe
-dotnet publish src/TrackerBaterii -c Release -r win-x64 --self-contained `
+dotnet publish src/WattWatch -c Release -r win-x64 --self-contained `
   -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish
 ```
 
@@ -105,7 +105,7 @@ Wydania budują się automatycznie przez GitHub Actions po wypchnięciu taga `v*
 ### Struktura
 
 ```
-src/TrackerBaterii/
+src/WattWatch/
 ├─ Hid/HidDevice.cs               – dostęp do HID przez Win32 (SetupAPI + hid.dll), bez zależności
 ├─ Devices/LogitechProvider.cs    – HID++ 2.0 (Logitech)
 ├─ Devices/RazerHeadsetProvider.cs – protokół PA (Razer BlackShark V2 Pro 2023)
@@ -134,7 +134,7 @@ Projekt nie jest powiązany z Logitech ani Razer. Nazwy produktów należą do i
 <a id="english"></a>
 ## English
 
-**Battery Tracker** shows the battery level of a **Logitech G Pro X Superlight 2** mouse and a
+**WattWatch** shows the battery level of a **Logitech G Pro X Superlight 2** mouse and a
 **Razer BlackShark V2 Pro (2023)** headset in the Windows taskbar (next to the clock) and in a small desktop widget.
 No Logitech G HUB or Razer Synapse needed.
 
@@ -143,9 +143,9 @@ No Logitech G HUB or Razer Synapse needed.
 - Desktop widget: full or minimal, 0–50% transparency, always on top, **remembers its position**, **position lock**.
 - Refresh every 30 s … 1 hour, low battery notifications, start with Windows.
 - Language: Polish / English / same as Windows (switch in the menu: *Language / Język*).
-- Private: no network access; writes only `%APPDATA%\TrackerBaterii\` (settings + log) and, if enabled,
+- Private: no network access; writes only `%APPDATA%\WattWatch\` (settings + log) and, if enabled,
   the `HKCU\…\Run` autostart entry. ~13 MB private memory.
 
-Download from [Releases](../../releases/latest): `TrackerBaterii.zip` (self-contained) or
-`TrackerBaterii-lite.exe` (needs [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
-Build: `dotnet run --project src/TrackerBaterii`.
+Download from [Releases](../../releases/latest): `WattWatch.zip` (self-contained) or
+`WattWatch-lite.exe` (needs [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+Build: `dotnet run --project src/WattWatch`.

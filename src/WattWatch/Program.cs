@@ -1,11 +1,11 @@
-namespace TrackerBaterii;
+namespace WattWatch;
 
 internal static class Program
 {
     [STAThread]
     private static void Main()
     {
-        using var mutex = new Mutex(true, @"Local\TrackerBaterii.SingleInstance", out bool first);
+        using var mutex = new Mutex(true, @"Local\WattWatch.SingleInstance", out bool first);
         if (!first)
             return; // już działa
 

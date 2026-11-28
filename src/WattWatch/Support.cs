@@ -1,14 +1,28 @@
 using System.Text.Json;
 using Microsoft.Win32;
 
-namespace TrackerBaterii;
+namespace WattWatch;
 
 public static class AppPaths
 {
     public static string DataDir { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrackerBaterii");
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WattWatch");
 
-    static AppPaths() => Directory.CreateDirectory(DataDir);
+    static AppPaths()
+    {
+        // Migracja z poprzedniej nazwy aplikacji („TrackerBaterii”) – ustawienia przechodzą bez utraty.
+        string old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrackerBaterii");
+        try
+        {
+            if (!Directory.Exists(DataDir) && Directory.Exists(old))
+                Directory.Move(old, DataDir);
+        }
+        catch
+        {
+            // np. stara wersja jeszcze działa i trzyma plik – wtedy po prostu startujemy od zera
+        }
+        Directory.CreateDirectory(DataDir);
+    }
 }
 
 public static class Log
@@ -135,7 +149,7 @@ public sealed record LastKnown(int Percent, DateTime Time, string Name);
 public static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "TrackerBaterii";
+    private const string ValueName = "WattWatch";
 
     private static string Command => $"\"{Environment.ProcessPath}\"";
 
@@ -157,6 +171,14 @@ public static class Autostart
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            // Migracja wpisu z poprzedniej nazwy aplikacji.
+            const string oldName = "TrackerBaterii";
+            if (key?.GetValue(oldName) is string)
+            {
+                key.DeleteValue(oldName, throwOnMissingValue: false);
+                key.SetValue(ValueName, Command);
+                Log.Write("Autostart: przeniesiono wpis ze starej nazwy");
+            }
             if (key?.GetValue(ValueName) is string s && !s.Equals(Command, StringComparison.OrdinalIgnoreCase))
             {
                 key.SetValue(ValueName, Command);

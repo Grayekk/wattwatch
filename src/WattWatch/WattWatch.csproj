@@ -6,12 +6,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <RootNamespace>TrackerBaterii</RootNamespace>
-    <AssemblyName>TrackerBaterii</AssemblyName>
+    <RootNamespace>WattWatch</RootNamespace>
+    <AssemblyName>WattWatch</AssemblyName>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Version>1.0.0</Version>
-    <Product>Tracker Baterii</Product>
+    <Product>WattWatch</Product>
     <Description>Poziom baterii myszy Logitech i słuchawek Razer w zasobniku systemowym</Description>
     <Copyright>MIT License</Copyright>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>

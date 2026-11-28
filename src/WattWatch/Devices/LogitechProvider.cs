@@ -1,7 +1,7 @@
 using System.Text;
-using TrackerBaterii.Hid;
+using WattWatch.Hid;
 
-namespace TrackerBaterii.Devices;
+namespace WattWatch.Devices;
 
 /// <summary>
 /// Myszy Logitech (m.in. G Pro X Superlight 2) przez protokół HID++ 2.0.

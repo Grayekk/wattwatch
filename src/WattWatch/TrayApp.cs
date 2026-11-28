@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Reflection;
 using Microsoft.Win32;
-using TrackerBaterii.Devices;
-using TrackerBaterii.UI;
+using WattWatch.Devices;
+using WattWatch.UI;
 
-namespace TrackerBaterii;
+namespace WattWatch;
 
 public sealed class TrayApp : ApplicationContext
 {

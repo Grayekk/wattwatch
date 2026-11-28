@@ -1,6 +1,6 @@
-using TrackerBaterii.Devices;
+using WattWatch.Devices;
 
-namespace TrackerBaterii;
+namespace WattWatch;
 
 /// <summary>Stan jednego śledzonego urządzenia (ostatni odczyt, ostatni znany poziom).</summary>
 public sealed class DeviceSlot

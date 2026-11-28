@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace TrackerBaterii.Hid;
+namespace WattWatch.Hid;
 
 /// <summary>Opis jednej kolekcji HID (Windows tworzy osobną ścieżkę dla każdej kolekcji).</summary>
 public sealed record HidDeviceInfo(

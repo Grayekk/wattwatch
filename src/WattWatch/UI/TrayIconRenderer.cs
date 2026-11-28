@@ -1,9 +1,9 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
-using TrackerBaterii.Devices;
+using WattWatch.Devices;
 
-namespace TrackerBaterii.UI;
+namespace WattWatch.UI;
 
 /// <summary>Rysuje ikonę zasobnika: liczba procent / symbol urządzenia + pasek poziomu na dole.</summary>
 public static class TrayIconRenderer

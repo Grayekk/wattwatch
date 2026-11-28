@@ -22,21 +22,21 @@ jobs:
 
       - name: Publish (samodzielny)
         # Bez EnableCompressionInSingleFile: kompresja potraja zużycie RAM (rozpakowanie do pamięci).
-        run: dotnet publish src/TrackerBaterii -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:DebugType=none -o out/sc
+        run: dotnet publish src/WattWatch -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:DebugType=none -o out/sc
 
       - name: Publish (lite, wymaga .NET 10)
-        run: dotnet publish src/TrackerBaterii -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=none -o out/fd
+        run: dotnet publish src/WattWatch -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=none -o out/fd
 
       - name: Przygotuj pliki
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive out/sc/TrackerBaterii.exe dist/TrackerBaterii.zip
-          Copy-Item out/fd/TrackerBaterii.exe dist/TrackerBaterii-lite.exe
+          Compress-Archive out/sc/WattWatch.exe dist/WattWatch.zip
+          Copy-Item out/fd/WattWatch.exe dist/WattWatch-lite.exe
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TrackerBaterii
+          name: WattWatch
           path: dist/*
 
       - name: Wydanie

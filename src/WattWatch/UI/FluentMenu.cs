@@ -1,9 +1,9 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
-using TrackerBaterii.Devices;
+using WattWatch.Devices;
 
-namespace TrackerBaterii.UI;
+namespace WattWatch.UI;
 
 /// <summary>Kolory menu w stylu Windows 11 – kontrast tekstu ≥ 4.5:1 w obu motywach.</summary>
 public sealed record MenuPalette(

@@ -1,6 +1,6 @@
-using TrackerBaterii.Hid;
+using WattWatch.Hid;
 
-namespace TrackerBaterii.Devices;
+namespace WattWatch.Devices;
 
 /// <summary>
 /// Słuchawki Razer BlackShark V2 Pro (2023) i pokrewne – protokół "PA" używany przez odbiornik 2.4 GHz.

@@ -1,4 +1,4 @@
-namespace TrackerBaterii.Devices;
+namespace WattWatch.Devices;
 
 public enum DeviceKind { Mouse, Headset }
 

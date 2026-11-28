@@ -1,9 +1,9 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
-using TrackerBaterii.Devices;
+using WattWatch.Devices;
 
-namespace TrackerBaterii.UI;
+namespace WattWatch.UI;
 
 /// <summary>Mały, przeciągalny widget na pulpicie z poziomami baterii.</summary>
 public sealed class WidgetForm : Form
@@ -41,7 +41,7 @@ public sealed class WidgetForm : Form
         TopMost = settings.WidgetTopMost;
         DoubleBuffered = true;
         ContextMenuStrip = menu;
-        Text = "Tracker Baterii"; // stały tytuł okna (nie tłumaczony) – po nim można znaleźć okno
+        Text = "WattWatch"; // stały tytuł okna (nie tłumaczony) – po nim można znaleźć okno
         AutoScaleMode = AutoScaleMode.None;
         AccessibleName = L.AppName;
 
