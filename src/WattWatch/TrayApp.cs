@@ -9,10 +9,8 @@ namespace WattWatch;
 public sealed class TrayApp : ApplicationContext
 {
     private readonly Settings _settings = Settings.Load();
-    private readonly List<IDeviceSource> _sources =
-    [
-        new LogitechSource(), new RazerSource(), new RazerHeadsetSource(), new XInputSource(), new BluetoothSource(),
-    ];
+    private readonly LogitechSource _logitech = new();
+    private readonly List<IDeviceSource> _sources;
     /// <summary>Wszystkie znane urządzenia (także te teraz wyłączone), klucz = stały identyfikator.</summary>
     private readonly Dictionary<string, DeviceSlot> _slots = new();
     private readonly Dictionary<string, NotifyIcon> _icons = new();
@@ -32,9 +30,13 @@ public sealed class TrayApp : ApplicationContext
     private WidgetForm? _widget;
     private ToolStripItem? _lastClicked;
     private DeviceWatcher? _watcher;
+    private readonly System.Windows.Forms.Timer _quickTimer = new();
+    private long _absentSince;
 
     private HeaderItem _header = null!;
-    private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _notifyItem = null!, _autostartItem = null!;
+    private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _autostartItem = null!;
+    private ToggleMenuItem _lowItem = null!, _chargedItem = null!;
+    private ToolStripMenuItem _notifyMenu = null!;
     private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!, _devicesMenu = null!;
     private readonly List<ToolStripItem> _cardItems = new();
     private string _cardsKey = "";
@@ -44,6 +46,7 @@ public sealed class TrayApp : ApplicationContext
 
     public TrayApp()
     {
+        _sources = [_logitech, new RazerSource(), new RazerHeadsetSource(), new XInputSource(), new BluetoothSource()];
         L.Set(_settings.Language);
         Autostart.RepairPath();
         _invoker.CreateControl();
@@ -68,6 +71,7 @@ public sealed class TrayApp : ApplicationContext
 
         // Wpięcie / odpięcie urządzenia, Bluetooth, wybudzenie ze snu → odczyt od razu, nie przy następnym terminie.
         _watcher = new DeviceWatcher(() => PollAsync(force: true));
+        _quickTimer.Tick += (_, _) => QuickCheck();
 
     }
 
@@ -180,11 +184,45 @@ public sealed class TrayApp : ApplicationContext
             _intervalMenu.DropDownItems.Add(item);
         }
 
-        _notifyItem = Toggle(() => L.LowBatteryNotifications, Glyphs.Bell, (_, _) =>
+        // Powiadomienia: niski poziom (próg) i „naładowano” (do ilu %)
+        _notifyMenu = GlyphItem(() => L.Notifications, Glyphs.Bell, null);
+        _lowItem = SubToggle(() => L.NotifyLow, (_, _) =>
         {
             _settings.LowBatteryNotifications = !_settings.LowBatteryNotifications;
             SaveAndRefreshMenu();
         });
+        _notifyMenu.DropDownItems.Add(_lowItem);
+        foreach (int t in Settings.LowThresholdOptions)
+        {
+            var item = Roomy(new RadioMenuItem("", $"low:{t}", (_, _) =>
+            {
+                _settings.LowBatteryThreshold = t;
+                foreach (var slot in _slots.Values)
+                    slot.LowBatteryNotified = false;
+                SaveAndRefreshMenu();
+            }));
+            Bind(item, () => L.LowAt(t));
+            _notifyMenu.DropDownItems.Add(item);
+        }
+        _notifyMenu.DropDownItems.Add(new ToolStripSeparator());
+        _chargedItem = SubToggle(() => L.NotifyCharged, (_, _) =>
+        {
+            _settings.ChargedNotifications = !_settings.ChargedNotifications;
+            SaveAndRefreshMenu();
+        });
+        _notifyMenu.DropDownItems.Add(_chargedItem);
+        foreach (int t in Settings.ChargedTargetOptions)
+        {
+            var item = Roomy(new RadioMenuItem("", $"full:{t}", (_, _) =>
+            {
+                _settings.ChargedTarget = t;
+                foreach (var slot in _slots.Values)
+                    slot.ChargedNotified = false;
+                SaveAndRefreshMenu();
+            }));
+            Bind(item, () => L.ChargedAt(t));
+            _notifyMenu.DropDownItems.Add(item);
+        }
         _autostartItem = Toggle(() => L.StartWithWindows, Glyphs.Power, (_, _) =>
         {
             try { Autostart.Set(!Autostart.IsEnabled); }
@@ -223,7 +261,7 @@ public sealed class TrayApp : ApplicationContext
             _widgetMenu,
             _styleMenu,
             _intervalMenu,
-            _notifyItem,
+            _notifyMenu,
             _autostartItem,
             _languageMenu,
             new ToolStripSeparator(),
@@ -342,13 +380,32 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu];
+    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu, _notifyMenu];
 
     /// <summary>Urządzenia widoczne na pasku / w widgecie / na kartach menu – w stałej kolejności.</summary>
-    private List<DeviceSlot> VisibleSlots => _slots.Values
+    private List<DeviceSlot> VisibleSlots => OrderedSlots
         .Where(s => !s.Known.Hidden && (s.Online || (!_settings.HideOffline && s.LastSeen is not null)))
-        .OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
         .ToList();
+
+    /// <summary>Wszystkie urządzenia w kolejności użytkownika (Przesuń wyżej / niżej), potem rodzaj i nazwa.</summary>
+    private List<DeviceSlot> OrderedSlots => _slots.Values
+        .OrderBy(s => s.Known.Order).ThenBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    /// <summary>Przesuwa urządzenie o jedną pozycję na liście (menu, widget, pasek).</summary>
+    private void Move(DeviceSlot slot, int delta)
+    {
+        var list = OrderedSlots;
+        int i = list.IndexOf(slot), j = i + delta;
+        if (i < 0 || j < 0 || j >= list.Count)
+            return;
+        (list[i], list[j]) = (list[j], list[i]);
+        for (int k = 0; k < list.Count; k++)
+            list[k].Known.Order = k;
+        _cardsKey = "";
+        UpdateUi();
+        _settings.Save();
+    }
 
     /// <summary>Karty urządzeń pod nagłówkiem menu – przebudowywane, gdy zmienia się zestaw widocznych urządzeń.</summary>
     private void RebuildCards()
@@ -396,7 +453,7 @@ public sealed class TrayApp : ApplicationContext
             DisposeTree(old);
         dd.Items.Clear();
 
-        var all = _slots.Values.OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var all = OrderedSlots;
         if (all.Count == 0)
         {
             dd.Items.Add(Roomy(new ToolStripMenuItem(L.NoDevicesYet) { Enabled = false }));
@@ -417,6 +474,8 @@ public sealed class TrayApp : ApplicationContext
         dd.Items.Add(hideOffline);
         var forget = Roomy(new ToolStripMenuItem(L.ForgetOffline, null, (_, _) => ForgetOffline()) { Enabled = all.Any(s => !s.Online) });
         dd.Items.Add(forget);
+        dd.Items.Add(new ToolStripSeparator());
+        dd.Items.Add(Roomy(new ToolStripMenuItem(L.ReportDevices, null, (_, _) => ReportDevices())));
         if (dd is ToolStripDropDownMenu m)
         {
             m.ShowImageMargin = true;
@@ -464,6 +523,32 @@ public sealed class TrayApp : ApplicationContext
             _settings.Save();
         };
         item.DropDownItems.Add(show);
+        item.DropDownItems.Add(Roomy(new ToolStripMenuItem(L.Rename, null, (_, _) => RenameDevice(slot))));
+        var up = Roomy(new RadioMenuItem(L.MoveUp, "move", (_, _) => Move(slot, -1)));
+        var down = Roomy(new RadioMenuItem(L.MoveDown, "move", (_, _) => Move(slot, +1)));
+        item.DropDownItems.Add(up);
+        item.DropDownItems.Add(down);
+        item.DropDownItems.Add(new ToolStripSeparator());
+
+        // własny próg niskiej baterii
+        var lows = new List<RadioMenuItem>();
+        foreach (int? t in new int?[] { null }.Concat(Settings.LowThresholdOptions.Select(x => (int?)x)))
+        {
+            var radio = Roomy(new RadioMenuItem(t is int v ? L.LowCustom(v) : L.LowDefault(_settings.LowBatteryThreshold), $"dl:{t}", (_, _) => { })
+            {
+                Checked = slot.Known.LowThreshold == t,
+            });
+            radio.Click += (_, _) =>
+            {
+                slot.Known.LowThreshold = t;
+                slot.LowBatteryNotified = false;
+                foreach (var r in lows)
+                    r.Checked = r == radio;
+                _settings.Save();
+            };
+            lows.Add(radio);
+            item.DropDownItems.Add(radio);
+        }
         item.DropDownItems.Add(new ToolStripSeparator());
 
         var kinds = new List<(DeviceKind? Kind, string Text, DeviceKind Shape)>
@@ -497,6 +582,33 @@ public sealed class TrayApp : ApplicationContext
             item.DropDownItems.Add(radio);
         }
         return item;
+    }
+
+    /// <summary>Kopiuje do schowka opis urządzeń HID (bez numerów seryjnych / adresów) i otwiera zgłoszenie na GitHubie.</summary>
+    private void ReportDevices()
+    {
+        try
+        {
+            Clipboard.SetText(DeviceInfoReport.Build(_slots.Values));
+            (_icons.Values.FirstOrDefault(i => i.Visible) ?? _appIcon)?.ShowBalloonTip(8000, L.ReportCopiedTitle, L.ReportCopiedBody, ToolTipIcon.Info);
+            OpenUrl("https://github.com/Grayekk/wattwatch/issues/new?title=Device%20support%3A%20");
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Raport urządzeń: {ex.Message}");
+        }
+    }
+
+    /// <summary>Okno zmiany nazwy; pusta nazwa = przywrócenie oryginalnej.</summary>
+    private void RenameDevice(DeviceSlot slot)
+    {
+        using var dlg = new RenameDialog(slot.Name, slot.DetectedName);
+        if (dlg.ShowDialog() != DialogResult.OK)
+            return;
+        slot.Known.CustomName = string.IsNullOrWhiteSpace(dlg.Value) || dlg.Value == slot.DetectedName ? null : dlg.Value;
+        _cardsKey = "";
+        UpdateUi();
+        _settings.Save();
     }
 
     private void ForgetOffline()
@@ -630,7 +742,10 @@ public sealed class TrayApp : ApplicationContext
 
         _widgetItem.On = _widget is { Visible: true };
         _topMostItem.On = _settings.WidgetTopMost;
-        _notifyItem.On = _settings.LowBatteryNotifications;
+        _lowItem.On = _settings.LowBatteryNotifications;
+        _chargedItem.On = _settings.ChargedNotifications;
+        foreach (var item in _notifyMenu.DropDownItems.OfType<RadioMenuItem>())
+            item.Checked = item.Tag is string tag && (tag == $"low:{_settings.LowBatteryThreshold}" || tag == $"full:{_settings.ChargedTarget}");
         _autostartItem.On = Autostart.IsEnabled;
         _lockItem.On = _settings.WidgetLocked;
         foreach (var item in _languageMenu.DropDownItems.OfType<RadioMenuItem>())
@@ -765,6 +880,7 @@ public sealed class TrayApp : ApplicationContext
                 finally
                 {
                     ScheduleNext();
+                    UpdateQuickCheck();
                 }
             }, null);
         }, TaskScheduler.Default);
@@ -807,6 +923,53 @@ public sealed class TrayApp : ApplicationContext
             _settings.Save();
     }
 
+    /// <summary>
+    /// Wyłączona mysz Logitech (odbiornik mówi „niepodłączona”) nie wywołuje zmiany urządzeń w Windows –
+    /// odbiornik cały czas jest wpięty. Pytamy więc odbiornik co kilka sekund (odpowiada z pamięci, bez radia,
+    /// więc nie zużywa baterii myszy), żeby wykryć włączenie od razu, a nie przy następnym odczycie.
+    /// Przez pierwsze 10 min co 3 s, potem co 10 s.
+    /// </summary>
+    private void UpdateQuickCheck()
+    {
+        if (!_logitech.HasAbsentDevices)
+        {
+            _quickTimer.Stop();
+            _absentSince = 0;
+            return;
+        }
+        if (_absentSince == 0)
+            _absentSince = Environment.TickCount64;
+        int interval = Environment.TickCount64 - _absentSince < 10 * 60_000 ? 3000 : 10_000;
+        if (!_quickTimer.Enabled || _quickTimer.Interval != interval)
+        {
+            _quickTimer.Interval = interval;
+            _quickTimer.Start();
+        }
+    }
+
+    private void QuickCheck()
+    {
+        if (Interlocked.Exchange(ref _polling, 1) == 1)
+            return; // trwa pełny odczyt
+        Task.Run(() =>
+        {
+            try { return _logitech.Poll(); }
+            catch (Exception ex) { Log.Write($"Logitech (szybkie sprawdzenie): {ex.Message}"); return []; }
+        }).ContinueWith(t =>
+        {
+            _ui.Post(_ =>
+            {
+                Interlocked.Exchange(ref _polling, 0);
+                bool appeared = t.Result.Any(r => r.Reading.State == DeviceState.Online
+                                                  && (!_slots.TryGetValue(r.Id, out var s) || !s.Online));
+                if (appeared)
+                    PollAsync(force: true);   // urządzenie się włączyło – pełny odczyt i odświeżenie wszystkiego
+                else
+                    UpdateQuickCheck();
+            }, null);
+        }, TaskScheduler.Default);
+    }
+
     private void ShowFirstRunHint()
     {
         if (_settings.FirstRunHintShown)
@@ -823,17 +986,29 @@ public sealed class TrayApp : ApplicationContext
         if (r.State != DeviceState.Online || r.Percent is not int p)
             return;
 
-        if (r.Charging || p > _settings.LowBatteryThreshold + 5)
+        var icon = _icons.GetValueOrDefault(slot.Id) is { Visible: true } own ? own
+            : _icons.Values.FirstOrDefault(i => i.Visible) ?? _appIcon;
+
+        // „Naładowano” – raz na jedno ładowanie, gdy na ładowarce dojdzie do wybranego poziomu.
+        if (!r.Charging)
+            slot.ChargedNotified = false;
+        else if (p >= _settings.ChargedTarget && !slot.ChargedNotified)
+        {
+            slot.ChargedNotified = true;
+            if (_settings.ChargedNotifications)
+                icon?.ShowBalloonTip(8000, L.ChargedTitle, L.ChargedBody(slot.Name, p), ToolTipIcon.Info);
+        }
+
+        // Niski poziom – raz, aż poziom wzrośnie o 5 pkt ponad próg albo urządzenie trafi na ładowarkę.
+        int threshold = slot.Known.LowThreshold ?? _settings.LowBatteryThreshold;
+        if (r.Charging || p > threshold + 5)
         {
             slot.LowBatteryNotified = false;
             return;
         }
-
-        if (p <= _settings.LowBatteryThreshold && !slot.LowBatteryNotified && _settings.LowBatteryNotifications)
+        if (p <= threshold && !slot.LowBatteryNotified && _settings.LowBatteryNotifications)
         {
             slot.LowBatteryNotified = true;
-            var icon = _icons.GetValueOrDefault(slot.Id) is { Visible: true } own ? own
-                : _icons.Values.FirstOrDefault(i => i.Visible) ?? _appIcon;
             icon?.ShowBalloonTip(8000, L.LowBatteryTitle, L.LowBatteryBody(slot.Name, p), ToolTipIcon.Warning);
         }
     }
@@ -974,6 +1149,7 @@ public sealed class TrayApp : ApplicationContext
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.SessionEnding -= OnSessionEnding;
         _timer.Stop();
+        _quickTimer.Stop();
         _watcher?.Dispose();
         _settings.Save();
         foreach (var icon in _icons.Values.Append(_appIcon).OfType<NotifyIcon>())

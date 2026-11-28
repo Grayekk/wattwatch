@@ -50,6 +50,17 @@ public sealed class LogitechSource : IDeviceSource
 
     private readonly Dictionary<(string Path, byte Slot), Target> _targets = new();
     private readonly Dictionary<(string Path, byte Slot), DateTime> _emptyUntil = new();
+    private readonly HashSet<(string Path, byte Slot)> _absent = new();
+
+    /// <summary>
+    /// Są urządzenia, o których odbiornik odpowiedział „niepodłączone” (np. wyłączona mysz).
+    /// Takie zapytanie odbiornik obsługuje od razu z pamięci, bez łączenia się z myszą – można je
+    /// powtarzać często, żeby po włączeniu myszy wykryć ją po kilku sekundach.
+    /// </summary>
+    public bool HasAbsentDevices => Volatile.Read(ref _absentPending);
+
+    /// <summary>„Niepodłączone” urządzenia, które nie odpowiadają też inną drogą (np. mysz na kablu się nie liczy).</summary>
+    private bool _absentPending;
 
     public IReadOnlyList<DeviceReport> Poll()
     {
@@ -63,6 +74,8 @@ public sealed class LogitechSource : IDeviceSource
         var present = collections.Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var key in _targets.Keys.Where(k => !present.Contains(k.Path)).ToList())
             _targets.Remove(key);
+        lock (_absent)
+            _absent.RemoveWhere(k => !present.Contains(k.Path));
 
         var reports = new List<DeviceReport>();
         foreach (var info in collections)
@@ -88,7 +101,12 @@ public sealed class LogitechSource : IDeviceSource
                         Log.Write($"Logitech: znaleziono \"{t.Name}\" ({t.Kind}, PID {info.ProductId:X4}, " +
                                   $"{(IsReceiver(info) ? $"odbiornik, slot {slot}" : "kabel / USB")}, funkcja {t.Feature:X4})");
                     }
-                    var reading = ReadBattery(ch, slot, t) ?? BatteryReading.Offline(t.Name);
+                    var reading = ReadBattery(ch, slot, t, out bool absent) ?? BatteryReading.Offline(t.Name);
+                    lock (_absent)
+                    {
+                        if (absent) _absent.Add(key);
+                        else _absent.Remove(key);
+                    }
                     reports.Add(new DeviceReport(t.Id, t.Name, t.Kind, reading));
                 }
             }
@@ -97,6 +115,10 @@ public sealed class LogitechSource : IDeviceSource
                 Log.Write($"Logitech: {ex.Message}");
             }
         }
+        var online = reports.Where(r => r.Reading.State == DeviceState.Online).Select(r => r.Id).ToHashSet();
+        lock (_absent)
+            Volatile.Write(ref _absentPending,
+                _absent.Any(k => _targets.TryGetValue(k, out var t) && !online.Contains(t.Id)));
         return reports;
     }
 
@@ -136,10 +158,10 @@ public sealed class LogitechSource : IDeviceSource
         return new Target(featIdx.Value, feature, id, name, kind);
     }
 
-    private static BatteryReading? ReadBattery(Channel ch, byte slot, Target t)
+    private static BatteryReading? ReadBattery(Channel ch, byte slot, Target t, out bool absent)
     {
         byte fn = t.Feature is FUnified ? (byte)0x01 : (byte)0x00;
-        var p = ch.Request(slot, t.FeatureIndex, fn, out _);
+        var p = ch.Request(slot, t.FeatureIndex, fn, out absent);
         if (p is null)
             return null;
 

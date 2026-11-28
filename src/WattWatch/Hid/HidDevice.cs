@@ -28,10 +28,28 @@ public sealed class HidDevice : IDisposable
         _handle = handle;
     }
 
-    public static List<HidDeviceInfo> Enumerate(ushort vendorId)
+    /// <summary>Wszystkie urządzenia HID w systemie (do raportu o nieobsługiwanym urządzeniu).</summary>
+    public static List<HidDeviceInfo> EnumerateAll() => Enumerate(null);
+
+    public static List<HidDeviceInfo> Enumerate(ushort vendorId) => Enumerate((ushort?)vendorId);
+
+    /// <summary>Nazwa produktu zapisana w urządzeniu (np. „USB Receiver”).</summary>
+    public static string? GetProductString(string path)
+    {
+        using var h = Native.CreateFile(path, 0, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE,
+            IntPtr.Zero, Native.OPEN_EXISTING, 0, IntPtr.Zero);
+        if (h.IsInvalid)
+            return null;
+        var buf = new byte[256];
+        return Native.HidD_GetProductString(h, buf, buf.Length)
+            ? System.Text.Encoding.Unicode.GetString(buf).TrimEnd('\0').Trim()
+            : null;
+    }
+
+    private static List<HidDeviceInfo> Enumerate(ushort? vendorId)
     {
         var result = new List<HidDeviceInfo>();
-        string vidTag = $"vid_{vendorId:x4}";
+        string? vidTag = vendorId is ushort v ? $"vid_{v:x4}" : null;
 
         Native.HidD_GetHidGuid(out Guid hidGuid);
         IntPtr set = Native.SetupDiGetClassDevs(ref hidGuid, null, IntPtr.Zero,
@@ -45,11 +63,11 @@ public sealed class HidDevice : IDisposable
             for (uint i = 0; Native.SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref hidGuid, i, ref ifData); i++)
             {
                 string? path = GetInterfacePath(set, ref ifData);
-                if (path is null || !path.Contains(vidTag, StringComparison.OrdinalIgnoreCase))
+                if (path is null || (vidTag is not null && !path.Contains(vidTag, StringComparison.OrdinalIgnoreCase)))
                     continue;
 
                 var info = QueryInfo(path);
-                if (info is not null && info.VendorId == vendorId)
+                if (info is not null && (vendorId is null || info.VendorId == vendorId))
                     result.Add(info);
             }
         }
@@ -279,6 +297,9 @@ public sealed class HidDevice : IDisposable
 
         [DllImport("hid.dll")]
         public static extern bool HidD_FreePreparsedData(IntPtr preparsedData);
+
+        [DllImport("hid.dll", SetLastError = true)]
+        public static extern bool HidD_GetProductString(SafeFileHandle device, byte[] buffer, int length);
 
         [DllImport("hid.dll", SetLastError = true)]
         public static extern bool HidD_SetFeature(SafeFileHandle device, byte[] buffer, int length);

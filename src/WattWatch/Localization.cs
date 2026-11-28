@@ -136,6 +136,46 @@ public static class L
         "Kliknij ikonę → „Ikony na pasku zadań” → „Przypnij ikony obok zegara”.",
         "Can't see the percentages next to the clock? Windows hides new icons under the ^ arrow. " +
         "Click the icon → “Taskbar icons” → “Pin icons next to the clock”.");
+    // Szacowany czas pracy
+    public static string Remaining(TimeSpan t)
+    {
+        double h = t.TotalHours;
+        if (h < 1) return T("mniej niż godzina", "less than an hour");
+        if (h < 36)
+        {
+            int hh = (int)Math.Round(h);
+            return En ? $"about {hh} h left" : $"ok. {hh} godz.";
+        }
+        int d = (int)Math.Round(h / 24);
+        return En ? $"about {d} days left" : $"ok. {d} {(d == 1 ? "dzień" : "dni")}";
+    }
+
+    // Powiadomienia
+    public static string Notifications => T("Powiadomienia", "Notifications");
+    public static string NotifyLow => T("Niski poziom baterii", "Low battery");
+    public static string LowAt(int p) => T($"Powiadom przy {p}%", $"Notify at {p}%");
+    public static string NotifyCharged => T("Naładowano (na ładowarce)", "Charged (on the charger)");
+    public static string ChargedAt(int p) => T($"Powiadom przy {p}%", $"Notify at {p}%");
+    public static string ChargedTitle => T("Naładowano", "Charged");
+    public static string ChargedBody(string name, int p) => T($"{name}: {p}% – można odłączyć ładowarkę.", $"{name}: {p}% – you can unplug the charger.");
+
+    // Urządzenie – podmenu
+    public static string Rename => T("Zmień nazwę…", "Rename…");
+    public static string RenameTitle => T("Nazwa urządzenia", "Device name");
+    public static string RenameHint(string original) => T($"Puste pole = oryginalna nazwa ({original})", $"Leave empty for the original name ({original})");
+    public static string Ok => T("Zapisz", "Save");
+    public static string Cancel => T("Anuluj", "Cancel");
+    public static string MoveUp => T("Przesuń wyżej", "Move up");
+    public static string MoveDown => T("Przesuń niżej", "Move down");
+    public static string LowDefault(int p) => T($"Niski poziom: jak ogólnie ({p}%)", $"Low battery: default ({p}%)");
+    public static string LowCustom(int p) => T($"Niski poziom: {p}%", $"Low battery: {p}%");
+
+    // Zgłaszanie urządzeń
+    public static string ReportDevices => T("Moje urządzenie nie działa – skopiuj informacje…", "My device isn't supported – copy info…");
+    public static string ReportCopiedTitle => T("Skopiowano do schowka", "Copied to clipboard");
+    public static string ReportCopiedBody => T("Wklej to w zgłoszeniu na GitHubie (strona właśnie się otwiera). Bez numerów seryjnych i adresów.",
+        "Paste it into the GitHub issue (the page is opening). No serial numbers or addresses included.");
+
     public static string LowBatteryTitle => T("Niski poziom baterii", "Low battery");
     public static string LowBatteryBody(string name, int p) => T($"{name}: {p}% – czas podładować.", $"{name}: {p}% – time to charge.");
 }

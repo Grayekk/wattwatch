@@ -64,7 +64,11 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 - menu w stylu Windows 11 (lewy lub prawy klik na ikonę), jasny / ciemny motyw jak w systemie,
 - odświeżanie co 30 s, 1, 2, 5, 15, 30, 45 min albo co godzinę – a po włączeniu / podłączeniu urządzenia,
   połączeniu Bluetooth i wybudzeniu komputera **od razu** (ok. 2 s),
-- powiadomienie o niskiej baterii, autostart z Windows,
+- **powiadomienia**: niski poziom (próg 10–30%, ogólnie albo osobno dla urządzenia) i **„naładowano”** na ładowarce (80 / 90 / 100%),
+- **szacowany czas pracy**, np. „Mysz · ok. 3 dni” – liczony z tempa rozładowania od ostatniego ładowania,
+- **własne nazwy** urządzeń i **kolejność** (Przesuń wyżej / niżej),
+- **„Moje urządzenie nie działa”** – kopiuje opis urządzeń (bez numerów seryjnych i adresów) do zgłoszenia na GitHubie,
+- autostart z Windows,
 - język polski / angielski / jak w systemie – zmiana od razu, bez restartu.
 
 ### 📥 Instalacja
@@ -161,7 +165,11 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 - Windows 11–style menu (left or right click), follows the system light / dark theme,
 - refresh every 30 s, 1, 2, 5, 15, 30, 45 min or every hour – and **instantly** (~2 s) when a device is plugged in /
   switched on, Bluetooth connects or the PC wakes up,
-- low battery notifications, start with Windows,
+- **notifications**: low battery (10–30% threshold, global or per device) and **“charged”** on the charger (80 / 90 / 100%),
+- **estimated time left**, e.g. “Mouse · about 3 days left” – from the discharge rate since the last charge,
+- **custom device names** and **order** (Move up / down),
+- **“My device isn't supported”** – copies a device description (no serial numbers or addresses) for a GitHub issue,
+- start with Windows,
 - Polish / English / same as Windows – switches instantly, no restart.
 
 ### 📥 Install

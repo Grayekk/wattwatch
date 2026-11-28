@@ -107,6 +107,12 @@ public sealed class Settings
     public bool WidgetLocked { get; set; }
     public bool LowBatteryNotifications { get; set; } = true;
     public int LowBatteryThreshold { get; set; } = 15;
+    public static readonly int[] LowThresholdOptions = [10, 15, 20, 25, 30];
+
+    /// <summary>Powiadomienie, gdy urządzenie na ładowarce dojdzie do <see cref="ChargedTarget"/>.</summary>
+    public bool ChargedNotifications { get; set; } = true;
+    public int ChargedTarget { get; set; } = 100;
+    public static readonly int[] ChargedTargetOptions = [80, 90, 100];
     public bool FirstRunHintShown { get; set; }
 
 
@@ -156,10 +162,22 @@ public sealed class Settings
     }
 }
 
-/// <summary>Zapamiętane urządzenie: nazwa, rodzaj, czy użytkownik je ukrył, ostatni odczyt.</summary>
+/// <summary>Zapamiętane urządzenie: nazwa, rodzaj, ustawienia użytkownika, ostatni odczyt, historia rozładowania.</summary>
 public sealed class KnownDevice
 {
+    /// <summary>Nazwa podana przez urządzenie.</summary>
     public string Name { get; set; } = "";
+    /// <summary>Nazwa nadana przez użytkownika (null = oryginalna).</summary>
+    public string? CustomName { get; set; }
+    /// <summary>Pozycja na liście (menu, widget, pasek) – ustawiana „Przesuń wyżej / niżej”.</summary>
+    public int Order { get; set; }
+    /// <summary>Własny próg niskiej baterii (null = ogólny z ustawień).</summary>
+    public int? LowThreshold { get; set; }
+    /// <summary>
+    /// Próbki od ostatniego ładowania: [minuty od 2020-01-01, procent] – zapisywane tylko przy zmianie poziomu.
+    /// Służą do szacowania czasu pracy.
+    /// </summary>
+    public List<int[]> History { get; set; } = new();
     public Devices.DeviceKind Kind { get; set; }
     /// <summary>Ikona wybrana ręcznie (null = wykryta automatycznie).</summary>
     public Devices.DeviceKind? KindOverride { get; set; }
