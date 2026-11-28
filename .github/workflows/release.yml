@@ -22,7 +22,7 @@ jobs:
 
       - name: Publish (samodzielny)
         # Bez EnableCompressionInSingleFile: kompresja potraja zużycie RAM (rozpakowanie do pamięci).
-        run: dotnet publish src/TrackerBaterii -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o out/sc
+        run: dotnet publish src/TrackerBaterii -c Release -r win-x64 -p:SelfContained=true -p:PublishSingleFile=true -p:DebugType=none -o out/sc
 
       - name: Publish (lite, wymaga .NET 10)
         run: dotnet publish src/TrackerBaterii -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=none -o out/fd

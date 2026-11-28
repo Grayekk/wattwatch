@@ -41,16 +41,23 @@ public sealed class WidgetForm : Form
         TopMost = settings.WidgetTopMost;
         DoubleBuffered = true;
         ContextMenuStrip = menu;
-        Text = "Tracker Baterii";
+        Text = "Tracker Baterii"; // stały tytuł okna (nie tłumaczony) – po nim można znaleźć okno
         AutoScaleMode = AutoScaleMode.None;
-        AccessibleName = "Tracker Baterii – poziomy baterii";
+        AccessibleName = L.AppName;
 
         ApplyTheme();
         ApplySettings();
         PlaceInitially();
 
         MouseDown += OnDrag;
-        Move += (_, _) => SaveLocation();
+        // Monitor odłączony / zmiana rozdzielczości: wracamy na zapisane miejsce (albo bezpieczne, jeśli go nie ma).
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        if (IsHandleCreated && !IsDisposed)
+            BeginInvoke(() => { ApplySize(); PlaceInitially(); });
     }
 
     protected override CreateParams CreateParams
@@ -95,10 +102,11 @@ public sealed class WidgetForm : Form
         DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
     }
 
-    /// <summary>Zawsze na wierzchu, przezroczystość i styl z ustawień.</summary>
+    /// <summary>Zawsze na wierzchu, przezroczystość, styl i blokada z ustawień.</summary>
     public void ApplySettings()
     {
         TopMost = _settings.WidgetTopMost;
+        Cursor = _settings.WidgetLocked ? Cursors.Default : Cursors.SizeAll;
         Opacity = 1.0 - Math.Clamp(_settings.WidgetTransparency, 0, 90) / 100.0;
         ApplySize();
         Invalidate();
@@ -134,14 +142,25 @@ public sealed class WidgetForm : Form
         }
         if (ClientSize != size)
         {
-            // Rośnie w lewo, jeśli widget stoi przy prawej krawędzi ekranu.
-            var wa = Screen.FromControl(this).WorkingArea;
-            bool anchoredRight = Right >= wa.Right - 40;
-            int right = Right;
             ClientSize = size;
-            if (anchoredRight && IsHandleCreated)
-                Left = right - Width;
+            KeepOnScreen();
         }
+    }
+
+    /// <summary>
+    /// Lewy górny róg zostaje tam, gdzie postawił go użytkownik. Tylko gdy po zmianie rozmiaru widget
+    /// wystawałby poza ekran, jest chwilowo przesuwany – bez nadpisywania zapisanego położenia.
+    /// </summary>
+    private void KeepOnScreen()
+    {
+        if (_settings.WidgetX is not int x || _settings.WidgetY is not int y)
+            return;
+        // Cały ekran monitora (nie tylko obszar roboczy) – widget wolno postawić także na pasku zadań.
+        var b = Screen.FromPoint(new Point(x, y)).Bounds;
+        int left = Math.Max(b.Left, Math.Min(x, b.Right - Width));
+        int top = Math.Max(b.Top, Math.Min(y, b.Bottom - Height));
+        if (Location != new Point(left, top))
+            Location = new Point(left, top);
     }
 
     private const float MinPad = 12, MinIcon = 20, MinGap = 6, MinBetween = 16, MinBolt = 13;
@@ -167,14 +186,20 @@ public sealed class WidgetForm : Form
         }
     }
 
+    /// <summary>
+    /// Stawia widget w zapisanym miejscu. Jeśli tego miejsca nie ma (np. odłączony monitor),
+    /// używa prawego dolnego rogu ekranu głównego – ale zapisanego położenia NIE nadpisuje,
+    /// więc po podłączeniu monitora widget wraca na swoje miejsce.
+    /// </summary>
     private void PlaceInitially()
     {
         if (_settings.WidgetX is int x && _settings.WidgetY is int y)
         {
-            var r = new Rectangle(x, y, Width, Height);
-            if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(r)))
+            var r = new Rectangle(x, y, Math.Max(Width, 40), Math.Max(Height, 20));
+            if (Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(r)))
             {
                 Location = new Point(x, y);
+                KeepOnScreen();
                 return;
             }
         }
@@ -182,20 +207,25 @@ public sealed class WidgetForm : Form
         Location = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
     }
 
-    private void SaveLocation()
+    /// <summary>Przywraca domyślne położenie (prawy dolny róg ekranu głównego) i zapomina zapisane.</summary>
+    public void ResetPosition()
     {
-        if (!IsHandleCreated || WindowState != FormWindowState.Normal)
-            return;
-        _settings.WidgetX = Left;
-        _settings.WidgetY = Top;
+        _settings.WidgetX = null;
+        _settings.WidgetY = null;
+        PlaceInitially();
+        _settings.Save();
     }
 
+    /// <summary>Przeciąganie lewym przyciskiem; po puszczeniu położenie od razu trafia do settings.json.</summary>
     private void OnDrag(object? sender, MouseEventArgs e)
     {
-        if (e.Button != MouseButtons.Left)
+        if (e.Button != MouseButtons.Left || _settings.WidgetLocked)
             return;
         ReleaseCapture();
+        // Pętla przeciągania systemu – wraca dopiero po puszczeniu przycisku.
         SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, 0x2 /* HTCAPTION */, 0);
+        _settings.WidgetX = Left;
+        _settings.WidgetY = Top;
         _settings.Save();
     }
 
@@ -248,14 +278,7 @@ public sealed class WidgetForm : Form
             }
 
             // Nazwa i stan
-            string sub = reading.State switch
-            {
-                DeviceState.Online when reading.Charging => $"{slot.KindLabel} · ładowanie",
-                DeviceState.Online when reading.Percent <= 15 => $"{slot.KindLabel} · niski poziom",
-                DeviceState.Online => slot.KindLabel,
-                DeviceState.Offline => slot.LastSeen is null ? $"{slot.KindLabel} · wyłączone" : $"{slot.KindLabel} · wyłączone, ostatnio {slot.LastSeenText}",
-                _ => $"{slot.KindLabel} · brak odbiornika",
-            };
+            string sub = slot.ShortStatus;
             var nameRect = new Rectangle((int)textX, (int)(row.Y + 11 * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
             TextRenderer.DrawText(g, slot.Name, f.Name, nameRect, _p.Text, flags | TextFormatFlags.EndEllipsis);
             var subRect = new Rectangle((int)textX, (int)(row.Y + 29 * s), (int)(right - textX), (int)(15 * s));
@@ -310,7 +333,10 @@ public sealed class WidgetForm : Form
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
             _fonts?.Dispose();
+        }
         base.Dispose(disposing);
     }
 

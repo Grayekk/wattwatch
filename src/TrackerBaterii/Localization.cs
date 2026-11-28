@@ -1,0 +1,116 @@
+using System.Runtime.InteropServices;
+
+namespace TrackerBaterii;
+
+public enum AppLanguage
+{
+    /// <summary>Język systemu Windows (polski dla polskiego Windows, w pozostałych przypadkach angielski).</summary>
+    Auto,
+    Polish,
+    English,
+}
+
+/// <summary>
+/// Teksty interfejsu po polsku i angielsku. Celowo prosto (bez plików .resx): jedna klasa,
+/// każdy tekst w obu językach obok siebie, więc trudno zapomnieć o tłumaczeniu.
+/// </summary>
+public static class L
+{
+    public static bool En { get; private set; }
+
+    public static void Set(AppLanguage lang) =>
+        En = lang switch
+        {
+            AppLanguage.Polish => false,
+            AppLanguage.English => true,
+            _ => !SystemIsPolish(),
+        };
+
+    /// <summary>
+    /// Język interfejsu Windows. Aplikacja działa z InvariantGlobalization (mniej RAM),
+    /// więc CultureInfo nie zna języka systemu – pytamy Windows bezpośrednio.
+    /// </summary>
+    private static bool SystemIsPolish()
+    {
+        try { return (GetUserDefaultUILanguage() & 0x3FF) == 0x15; } // LANG_POLISH
+        catch { return false; }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern ushort GetUserDefaultUILanguage();
+
+    private static string T(string pl, string en) => En ? en : pl;
+
+    // Ogólne
+    public static string AppName => T("Tracker Baterii", "Battery Tracker");
+    public static string Mouse => T("Mysz", "Mouse");
+    public static string Headset => T("Słuchawki", "Headset");
+
+    // Stan urządzenia
+    public static string Charging => T("ładowanie", "charging");
+    public static string LowLevel => T("niski poziom", "low battery");
+    public static string Off => T("wyłączone", "off");
+    public static string NoReceiver => T("brak odbiornika", "no receiver");
+    public static string OffLastSeen(string time) => T($"wyłączone, ostatnio {time}", $"off, last seen {time}");
+    public static string StatusOffline(int? pct, string time) => pct is int p
+        ? T($"wyłączone – ostatnio {p}% ({time})", $"off – last {p}% ({time})")
+        : T("wyłączone lub uśpione", "off or asleep");
+    public static string StatusNotFound(int? pct, string time) => pct is int p
+        ? T($"odbiornik odłączony – ostatnio {p}% ({time})", $"receiver unplugged – last {p}% ({time})")
+        : T("nie podłączono odbiornika", "receiver not connected");
+
+    // Nagłówek i karty
+    public static string Refreshing => T("odświeżanie…", "refreshing…");
+    public static string ReadAt(DateTime t) => T($"odczyt {t:HH:mm}", $"updated {t:HH:mm}");
+    public static string ClickToRefresh => T("Kliknij, aby odświeżyć", "Click to refresh");
+    public static string On => T("włączone", "on");
+    public static string OffSwitch => T("wyłączone", "off");
+
+    // Menu
+    public static string RefreshNow => T("Odśwież teraz", "Refresh now");
+    public static string ShowWidget => T("Widget na pulpicie", "Desktop widget");
+    public static string WidgetLook => T("Widget – wygląd i położenie", "Widget – look & position");
+    public static string WidgetFull => T("Pełny – nazwy, stan i paski", "Full – names, status and bars");
+    public static string WidgetMinimal => T("Minimalny – ikona i procent", "Minimal – icon and percent");
+    public static string Transparency(int t) => t == 0
+        ? T("Bez przezroczystości", "No transparency")
+        : T($"Przezroczystość {t}%", $"Transparency {t}%");
+    public static string AlwaysOnTop => T("Zawsze na wierzchu", "Always on top");
+    public static string LockPosition => T("Zablokuj położenie", "Lock position");
+    public static string ResetPosition => T("Przywróć domyślne położenie", "Reset position");
+    public static string TrayIcons => T("Ikony na pasku zadań", "Taskbar icons");
+    public static string StylePercent => T("Procent", "Percentage");
+    public static string StyleSymbol => T("Ikona urządzenia wypełniona jak bateria", "Device icon filled like a battery");
+    public static string ShowMouseIcon => T("Pokaż ikonę myszy", "Show mouse icon");
+    public static string ShowHeadsetIcon => T("Pokaż ikonę słuchawek", "Show headset icon");
+    public static string PinIcons => T("Przypnij ikony obok zegara…", "Pin icons next to the clock…");
+    public static string RefreshEvery(string interval) => T($"Odświeżaj co: {interval}", $"Refresh every: {interval}");
+    public static string LowBatteryNotifications => T("Powiadomienia o niskiej baterii", "Low battery notifications");
+    public static string StartWithWindows => T("Uruchamiaj razem z Windows", "Start with Windows");
+    public static string Language => T("Język / Language", "Language / Język");
+    public static string LanguageAuto => T("Jak w systemie", "Same as Windows");
+    public static string OpenDataFolder => T("Folder z ustawieniami i logami", "Settings & logs folder");
+    public static string Exit => T("Zamknij Tracker Baterii", "Exit Battery Tracker");
+
+    public static string Interval(int secs) => secs switch
+    {
+        < 60 => T($"{secs} sekund", $"{secs} seconds"),
+        60 => T("1 minuta", "1 minute"),
+        3600 => T("1 godzina", "1 hour"),
+        _ when secs % 60 == 0 => En ? $"{secs / 60} minutes" : $"{secs / 60} {PolishMinutes(secs / 60)}",
+        _ => $"{secs} s",
+    };
+
+    private static string PolishMinutes(int n) =>
+        n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? "minuty" : "minut";
+
+    // Powiadomienia
+    public static string FirstRunTitle => T("Tracker Baterii działa", "Battery Tracker is running");
+    public static string FirstRunBody => T(
+        "Nie widzisz procentów obok zegara? Windows chowa nowe ikony pod strzałką ^. " +
+        "Kliknij ikonę → „Ikony na pasku zadań” → „Przypnij ikony obok zegara”.",
+        "Can't see the percentages next to the clock? Windows hides new icons under the ^ arrow. " +
+        "Click the icon → “Taskbar icons” → “Pin icons next to the clock”.");
+    public static string LowBatteryTitle => T("Niski poziom baterii", "Low battery");
+    public static string LowBatteryBody(string name, int p) => T($"{name}: {p}% – czas podładować.", $"{name}: {p}% – time to charge.");
+}

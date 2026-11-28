@@ -38,20 +38,27 @@ public sealed class DeviceSlot
         }
     }
 
-    public string KindLabel => Provider.Kind == DeviceKind.Mouse ? "Mysz" : "Słuchawki";
+    public string KindLabel => Provider.Kind == DeviceKind.Mouse ? L.Mouse : L.Headset;
 
     public string LastSeenText => LastSeen is DateTime t
         ? (t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("dd.MM HH:mm"))
         : "";
 
+    /// <summary>Pełny opis stanu – do dymka ikony i logu.</summary>
     public string StatusText => Reading.State switch
     {
-        DeviceState.Online => $"{Reading.Percent}%" + (Reading.Charging ? " (ładowanie)" : ""),
-        DeviceState.Offline => LastKnownPercent is int p
-            ? $"uśpione – ostatnio {p}% ({LastSeenText})"
-            : "wyłączone lub uśpione",
-        _ => LastKnownPercent is int q
-            ? $"odbiornik odłączony – ostatnio {q}% ({LastSeenText})"
-            : "nie podłączono odbiornika",
+        DeviceState.Online => $"{Reading.Percent}%" + (Reading.Charging ? $" ({L.Charging})" : ""),
+        DeviceState.Offline => L.StatusOffline(LastKnownPercent, LastSeenText),
+        _ => L.StatusNotFound(LastKnownPercent, LastSeenText),
+    };
+
+    /// <summary>Krótki opis pod nazwą (karta w menu, widget): „Mysz · ładowanie”.</summary>
+    public string ShortStatus => Reading.State switch
+    {
+        DeviceState.Online when Reading.Charging => $"{KindLabel} · {L.Charging}",
+        DeviceState.Online when Reading.Percent <= 15 => $"{KindLabel} · {L.LowLevel}",
+        DeviceState.Online => KindLabel,
+        DeviceState.Offline => LastSeen is null ? $"{KindLabel} · {L.Off}" : $"{KindLabel} · {L.OffLastSeen(LastSeenText)}",
+        _ => $"{KindLabel} · {L.NoReceiver}",
     };
 }

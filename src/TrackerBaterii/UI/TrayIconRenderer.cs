@@ -184,6 +184,7 @@ public static class Glyphs
     public const string Close = "";
     public const string Check = "";
     public const string Battery = "";
+    public const string Globe = "";
 
     private static FontFamily? _family;
 

@@ -55,11 +55,10 @@ public enum WidgetStyle
 
 public sealed class Settings
 {
-    public static readonly (int Seconds, string Label)[] PollOptions =
-    [
-        (30, "30 sekund"), (60, "1 minuta"), (120, "2 minuty"), (300, "5 minut"),
-        (900, "15 minut"), (1800, "30 minut"), (2700, "45 minut"), (3600, "1 godzina"),
-    ];
+    public static readonly int[] PollOptions = [30, 60, 120, 300, 900, 1800, 2700, 3600];
+    public static readonly int[] TransparencyOptions = [0, 10, 20, 30, 40, 50];
+
+    public AppLanguage Language { get; set; } = AppLanguage.Auto;
 
     public int PollSeconds { get; set; } = 60;
     public TrayIconStyle IconStyle { get; set; } = TrayIconStyle.Percent;
@@ -72,9 +71,12 @@ public sealed class Settings
     /// <summary>Przezroczystość widgetu w procentach (0 = nieprzezroczysty).</summary>
     public int WidgetTransparency { get; set; }
 
-    public static readonly int[] TransparencyOptions = [0, 10, 20, 30, 40, 50];
+    /// <summary>Ostatnie położenie widgetu ustawione przez użytkownika (współrzędne pulpitu wirtualnego).</summary>
     public int? WidgetX { get; set; }
     public int? WidgetY { get; set; }
+
+    /// <summary>Zablokowane położenie – widgetu nie da się przeciągnąć.</summary>
+    public bool WidgetLocked { get; set; }
     public bool LowBatteryNotifications { get; set; } = true;
     public int LowBatteryThreshold { get; set; } = 15;
     public bool FirstRunHintShown { get; set; }
@@ -105,6 +107,8 @@ public sealed class Settings
         catch (Exception ex)
         {
             Log.Write($"Nie udało się wczytać ustawień: {ex.Message}");
+            // Uszkodzony plik zostaje jako kopia – nic nie ginie bez śladu.
+            try { File.Copy(FilePath, FilePath + ".broken", overwrite: true); } catch { }
         }
         return new Settings();
     }
@@ -113,7 +117,11 @@ public sealed class Settings
     {
         try
         {
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Options));
+            // Zapis atomowy: najpierw plik tymczasowy, potem podmiana – wyłączenie prądu
+            // w trakcie zapisu nie zostawi pustego / uciętego settings.json.
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Options));
+            File.Move(tmp, FilePath, overwrite: true);
         }
         catch (Exception ex)
         {
@@ -137,6 +145,27 @@ public static class Autostart
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
             return key?.GetValue(ValueName) is string s && s.Equals(Command, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>
+    /// Jeśli autostart był włączony, ale plik .exe przeniesiono, wpis w rejestrze wskazywałby starą ścieżkę.
+    /// Wywoływane przy starcie: poprawia ścieżkę na aktualną.
+    /// </summary>
+    public static void RepairPath()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key?.GetValue(ValueName) is string s && !s.Equals(Command, StringComparison.OrdinalIgnoreCase))
+            {
+                key.SetValue(ValueName, Command);
+                Log.Write($"Autostart: zaktualizowano ścieżkę ({s} → {Command})");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Autostart: {ex.Message}");
         }
     }
 

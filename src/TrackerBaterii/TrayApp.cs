@@ -27,11 +27,15 @@ public sealed class TrayApp : ApplicationContext
     private readonly List<DeviceCardItem> _cards = new();
     private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _notifyItem = null!, _autostartItem = null!;
     private ToggleMenuItem _mouseIconItem = null!, _headsetIconItem = null!;
-    private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!;
+    private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!;
+    private ToggleMenuItem _lockItem = null!;
+    private readonly List<Action> _texts = new();
     private readonly List<(ToolStripMenuItem Item, string Glyph)> _glyphItems = new();
 
     public TrayApp()
     {
+        L.Set(_settings.Language);
+        Autostart.RepairPath();
         _invoker.CreateControl();
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
 
@@ -59,6 +63,8 @@ public sealed class TrayApp : ApplicationContext
             ShowWidget(true);
 
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+        // Wylogowanie / wyłączenie Windows: zapisz wszystko (m.in. położenie widgetu).
+        SystemEvents.SessionEnding += OnSessionEnding;
 
         _timer.Tick += (_, _) => PollAsync();
         ScheduleNext();
@@ -68,10 +74,7 @@ public sealed class TrayApp : ApplicationContext
         {
             _settings.FirstRunHintShown = true;
             _settings.Save();
-            _icons.Values.First(i => i.Visible).ShowBalloonTip(15000, "Tracker Baterii działa",
-                "Nie widzisz procentów obok zegara? Windows chowa nowe ikony pod strzałką ^. " +
-                "Kliknij ikonę → „Przypnij ikony obok zegara” i włącz Tracker Baterii.",
-                ToolTipIcon.Info);
+            _icons.Values.First(i => i.Visible).ShowBalloonTip(15000, L.FirstRunTitle, L.FirstRunBody, ToolTipIcon.Info);
         }
     }
 
@@ -86,91 +89,120 @@ public sealed class TrayApp : ApplicationContext
         _menu.Padding = new Padding(0, 4, 0, 4);
 
         _header = new HeaderItem(() => _palette);
+        Bind(_header, () => L.AppName);
         foreach (var slot in _slots)
             _cards.Add(new DeviceCardItem(slot, () => _palette, (_, _) => PollAsync(force: true)));
 
-        var refresh = GlyphItem("Odśwież teraz", Glyphs.Refresh, (_, _) => PollAsync(force: true));
+        var refresh = GlyphItem(() => L.RefreshNow, Glyphs.Refresh, (_, _) => PollAsync(force: true));
 
-        _widgetItem = Toggle("Widget na pulpicie", Glyphs.Widget, (_, _) => ToggleWidget());
+        _widgetItem = Toggle(() => L.ShowWidget, Glyphs.Widget, (_, _) => ToggleWidget());
 
-        // Wygląd widgetu: styl, przezroczystość, zawsze na wierzchu (menu zostaje otwarte – podgląd na żywo)
-        _widgetMenu = GlyphItem("Wygląd widgetu", Glyphs.Palette, null);
-        foreach (var (style, label) in new[]
-                 {
-                     (WidgetStyle.Full, "Pełny – nazwy, stan i paski"),
-                     (WidgetStyle.Minimal, "Minimalny – ikona i procent"),
-                 })
+        // Widget: styl, przezroczystość, położenie (menu zostaje otwarte – podgląd na żywo)
+        _widgetMenu = GlyphItem(() => L.WidgetLook, Glyphs.Palette, null);
+        foreach (var style in new[] { WidgetStyle.Full, WidgetStyle.Minimal })
         {
-            _widgetMenu.DropDownItems.Add(Roomy(new RadioMenuItem(label, style, (_, _) =>
+            var item = Roomy(new RadioMenuItem("", style, (_, _) =>
             {
                 _settings.WidgetStyle = style;
                 ApplyWidgetLook();
-            })));
+            }));
+            Bind(item, () => style == WidgetStyle.Full ? L.WidgetFull : L.WidgetMinimal);
+            _widgetMenu.DropDownItems.Add(item);
         }
         _widgetMenu.DropDownItems.Add(new ToolStripSeparator());
         foreach (int t in Settings.TransparencyOptions)
         {
-            _widgetMenu.DropDownItems.Add(Roomy(new RadioMenuItem(t == 0 ? "Bez przezroczystości" : $"Przezroczystość {t}%", t, (_, _) =>
+            var item = Roomy(new RadioMenuItem("", t, (_, _) =>
             {
                 _settings.WidgetTransparency = t;
                 ApplyWidgetLook();
-            })));
+            }));
+            Bind(item, () => L.Transparency(t));
+            _widgetMenu.DropDownItems.Add(item);
         }
         _widgetMenu.DropDownItems.Add(new ToolStripSeparator());
-        _topMostItem = Roomy(new ToggleMenuItem("Zawsze na wierzchu", Glyphs.Pin, () => _palette, (_, _) =>
+        _topMostItem = SubToggle(() => L.AlwaysOnTop, (_, _) =>
         {
             _settings.WidgetTopMost = !_settings.WidgetTopMost;
             _widget?.ApplySettings();
             SaveAndRefreshMenu();
-        }));
-        _widgetMenu.DropDownItems.Add(_topMostItem);
-
-        // Wygląd ikon: style z podglądem + które ikony pokazywać
-        _styleMenu = GlyphItem("Ikony na pasku zadań", Glyphs.Battery, null);
-        foreach (var (style, label) in new[]
-                 {
-                     (TrayIconStyle.Percent, "Procent"),
-                     (TrayIconStyle.Symbol, "Ikona urządzenia wypełniona jak bateria"),
-                 })
+        });
+        _lockItem = SubToggle(() => L.LockPosition, (_, _) =>
         {
-            _styleMenu.DropDownItems.Add(Roomy(new RadioMenuItem(label, style, (_, _) =>
+            _settings.WidgetLocked = !_settings.WidgetLocked;
+            _widget?.ApplySettings();
+            SaveAndRefreshMenu();
+        });
+        var resetPos = Roomy(new ToolStripMenuItem("", null, (_, _) =>
+        {
+            if (_widget is not { Visible: true })
+                ShowWidget(true);
+            _widget!.ResetPosition();
+        }));
+        Bind(resetPos, () => L.ResetPosition);
+        _widgetMenu.DropDownItems.AddRange([_topMostItem, _lockItem, new ToolStripSeparator(), resetPos]);
+
+        // Ikony na pasku: style z podglądem + które ikony pokazywać
+        _styleMenu = GlyphItem(() => L.TrayIcons, Glyphs.Battery, null);
+        foreach (var style in new[] { TrayIconStyle.Percent, TrayIconStyle.Symbol })
+        {
+            var item = Roomy(new RadioMenuItem("", style, (_, _) =>
             {
                 _settings.IconStyle = style;
                 _iconKeys.Clear();
                 UpdateUi();
                 SaveAndRefreshMenu();
-            })));
+            }));
+            Bind(item, () => style == TrayIconStyle.Percent ? L.StylePercent : L.StyleSymbol);
+            _styleMenu.DropDownItems.Add(item);
         }
         _styleMenu.DropDownItems.Add(new ToolStripSeparator());
-        _mouseIconItem = Toggle("Pokaż ikonę myszy", Glyphs.Mouse, (_, _) => ToggleIcon(mouse: true));
-        _headsetIconItem = Toggle("Pokaż ikonę słuchawek", Glyphs.Headset, (_, _) => ToggleIcon(mouse: false));
+        _mouseIconItem = Toggle(() => L.ShowMouseIcon, Glyphs.Mouse, (_, _) => ToggleIcon(mouse: true));
+        _headsetIconItem = Toggle(() => L.ShowHeadsetIcon, Glyphs.Headset, (_, _) => ToggleIcon(mouse: false));
         _styleMenu.DropDownItems.Add(_mouseIconItem);
         _styleMenu.DropDownItems.Add(_headsetIconItem);
         _styleMenu.DropDownItems.Add(new ToolStripSeparator());
-        _styleMenu.DropDownItems.Add(GlyphItem("Przypnij ikony obok zegara…", Glyphs.Pin, (_, _) => OpenUrl("ms-settings:taskbar")));
+        _styleMenu.DropDownItems.Add(GlyphItem(() => L.PinIcons, Glyphs.Pin, (_, _) => OpenUrl("ms-settings:taskbar")));
 
-        _intervalMenu = GlyphItem("Odświeżaj co", Glyphs.Clock, null);
-        foreach (var (secs, label) in Settings.PollOptions)
+        _intervalMenu = GlyphItem(() => L.RefreshEvery(L.Interval(_settings.PollSeconds)), Glyphs.Clock, null);
+        foreach (int secs in Settings.PollOptions)
         {
-            _intervalMenu.DropDownItems.Add(Roomy(new RadioMenuItem(label, secs, (_, _) =>
+            var item = Roomy(new RadioMenuItem("", secs, (_, _) =>
             {
                 _settings.PollSeconds = secs;
                 ScheduleNext();
                 SaveAndRefreshMenu();
-            })));
+            }));
+            Bind(item, () => L.Interval(secs));
+            _intervalMenu.DropDownItems.Add(item);
         }
 
-        _notifyItem = Toggle("Powiadomienia o niskiej baterii", Glyphs.Bell, (_, _) =>
+        _notifyItem = Toggle(() => L.LowBatteryNotifications, Glyphs.Bell, (_, _) =>
         {
             _settings.LowBatteryNotifications = !_settings.LowBatteryNotifications;
             SaveAndRefreshMenu();
         });
-        _autostartItem = Toggle("Uruchamiaj razem z Windows", Glyphs.Power, (_, _) =>
+        _autostartItem = Toggle(() => L.StartWithWindows, Glyphs.Power, (_, _) =>
         {
             try { Autostart.Set(!Autostart.IsEnabled); }
             catch (Exception ex) { Log.Write($"Autostart: {ex.Message}"); }
             RefreshMenuState();
         });
+
+        _languageMenu = GlyphItem(() => L.Language, Glyphs.Globe, null);
+        foreach (var lang in new[] { AppLanguage.Auto, AppLanguage.Polish, AppLanguage.English })
+        {
+            var item = Roomy(new RadioMenuItem("", lang, (_, _) =>
+            {
+                _settings.Language = lang;
+                L.Set(lang);
+                ApplyTexts();
+                UpdateUi();
+                SaveAndRefreshMenu();
+            }));
+            Bind(item, () => lang switch { AppLanguage.Polish => "Polski", AppLanguage.English => "English", _ => L.LanguageAuto });
+            _languageMenu.DropDownItems.Add(item);
+        }
 
         _menu.Items.Add(_header);
         foreach (var card in _cards)
@@ -186,12 +218,13 @@ public sealed class TrayApp : ApplicationContext
             _intervalMenu,
             _notifyItem,
             _autostartItem,
+            _languageMenu,
             new ToolStripSeparator(),
-            GlyphItem("Folder z ustawieniami i logami", Glyphs.Folder, (_, _) => OpenUrl(AppPaths.DataDir)),
-            GlyphItem("Zamknij Tracker Baterii", Glyphs.Close, (_, _) => ExitThread()),
+            GlyphItem(() => L.OpenDataFolder, Glyphs.Folder, (_, _) => OpenUrl(AppPaths.DataDir)),
+            GlyphItem(() => L.Exit, Glyphs.Close, (_, _) => ExitThread()),
         ]);
 
-        // Przełączniki i opcje wyglądu nie zamykają menu – od razu widać zmianę.
+        // Przełączniki i opcje wyglądu widgetu nie zamykają menu – od razu widać zmianę.
         bool KeepOpen(ToolStripItem? i) => i is ToggleMenuItem || (i is RadioMenuItem && i.Owner == _widgetMenu.DropDown);
         _menu.ItemClicked += (_, e) => _lastClicked = e.ClickedItem;
         _menu.Closing += (_, e) =>
@@ -200,7 +233,7 @@ public sealed class TrayApp : ApplicationContext
                 e.Cancel = true;
             _lastClicked = null;
         };
-        foreach (var sub in new[] { _styleMenu, _intervalMenu, _widgetMenu })
+        foreach (var sub in Submenus)
         {
             sub.DropDown.ItemClicked += (_, e) => _lastClicked = e.ClickedItem;
             sub.DropDown.Closing += (_, e) =>
@@ -208,15 +241,42 @@ public sealed class TrayApp : ApplicationContext
                 if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && KeepOpen(_lastClicked))
                     e.Cancel = true;
             };
+            HookWindowStyle(sub.DropDown);
         }
 
         _menu.Opening += (_, _) => RefreshMenuState();
         _menu.LayoutCompleted += (_, _) => FixLayout();
         HookWindowStyle(_menu);
-        HookWindowStyle(_styleMenu.DropDown);
-        HookWindowStyle(_intervalMenu.DropDown);
-        HookWindowStyle(_widgetMenu.DropDown);
+        ApplyTexts();
         ApplyMenuTheme();
+    }
+
+    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu];
+
+    /// <summary>Zapamiętuje, skąd element bierze tekst – przy zmianie języka wystarczy <see cref="ApplyTexts"/>.</summary>
+    private void Bind(ToolStripItem item, Func<string> text)
+    {
+        item.Text = text();
+        _texts.Add(() => item.Text = text());
+    }
+
+    private void ApplyTexts()
+    {
+        foreach (var apply in _texts)
+            apply();
+        _cardWidth = 0;
+        foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
+            it.AutoSize = true;
+        foreach (var card in _cards)
+            card.Refresh();
+        _widget?.DataChanged();
+    }
+
+    private ToggleMenuItem SubToggle(Func<string> text, EventHandler onClick)
+    {
+        var item = Roomy(new ToggleMenuItem("", "", () => _palette, onClick));
+        Bind(item, text);
+        return item;
     }
 
     /// <summary>
@@ -259,16 +319,18 @@ public sealed class TrayApp : ApplicationContext
         return item;
     }
 
-    private ToolStripMenuItem GlyphItem(string text, string glyph, EventHandler? onClick)
+    private ToolStripMenuItem GlyphItem(Func<string> text, string glyph, EventHandler? onClick)
     {
-        var item = Roomy(onClick is null ? new ToolStripMenuItem(text) : new ToolStripMenuItem(text, null, onClick));
+        var item = Roomy(onClick is null ? new ToolStripMenuItem("") : new ToolStripMenuItem("", null, onClick));
+        Bind(item, text);
         _glyphItems.Add((item, glyph));
         return item;
     }
 
-    private ToggleMenuItem Toggle(string text, string glyph, EventHandler onClick)
+    private ToggleMenuItem Toggle(Func<string> text, string glyph, EventHandler onClick)
     {
-        var item = Roomy(new ToggleMenuItem(text, glyph, () => _palette, onClick));
+        var item = Roomy(new ToggleMenuItem("", glyph, () => _palette, onClick));
+        Bind(item, text);
         _glyphItems.Add((item, glyph));
         return item;
     }
@@ -289,14 +351,14 @@ public sealed class TrayApp : ApplicationContext
         int px =(int)Math.Round(16 * _menu.DeviceDpi / 96.0);
         var scaling = new Size(px, px);
 
-        foreach (var strip in new ToolStrip[] { _menu, _styleMenu.DropDown, _intervalMenu.DropDown, _widgetMenu.DropDown })
+        foreach (var strip in new ToolStrip[] { _menu }.Concat(Submenus.Select(m => (ToolStrip)m.DropDown)))
         {
             strip.BackColor = _palette.Background;
             strip.ForeColor = _palette.Text;
             strip.ImageScalingSize = scaling;
             if (strip is ToolStripDropDownMenu dm && strip != _menu)
             {
-                // Interwały: sam znacznik ✓. Style ikon: znacznik ✓ + podgląd ikony.
+                // Podmenu: znacznik ✓; style ikon dodatkowo z podglądem ikony.
                 dm.ShowCheckMargin = true;
                 dm.ShowImageMargin = strip == _styleMenu.DropDown;
             }
@@ -338,7 +400,7 @@ public sealed class TrayApp : ApplicationContext
 
     private void RefreshMenuState()
     {
-        _header.RightText = _polling == 1 ? "odświeżanie…" : _lastPoll is DateTime t ? $"odczyt {t:HH:mm}" : "";
+        _header.RightText = _polling == 1 ? L.Refreshing : _lastPoll is DateTime t ? L.ReadAt(t) : "";
         _header.Invalidate();
         foreach (var card in _cards)
             card.Refresh();
@@ -349,6 +411,9 @@ public sealed class TrayApp : ApplicationContext
         _headsetIconItem.On = _settings.ShowHeadsetIcon;
         _notifyItem.On = _settings.LowBatteryNotifications;
         _autostartItem.On = Autostart.IsEnabled;
+        _lockItem.On = _settings.WidgetLocked;
+        foreach (var item in _languageMenu.DropDownItems.OfType<RadioMenuItem>())
+            item.Checked = (AppLanguage)item.Tag! == _settings.Language;
 
         foreach (var item in _styleMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (TrayIconStyle)item.Tag! == _settings.IconStyle;
@@ -356,9 +421,7 @@ public sealed class TrayApp : ApplicationContext
             item.Checked = item.Tag is WidgetStyle ws ? ws == _settings.WidgetStyle : (int)item.Tag! == _settings.WidgetTransparency;
         foreach (var item in _intervalMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (int)item.Tag! == _settings.PollSeconds;
-        string interval = Settings.PollOptions.FirstOrDefault(o => o.Seconds == _settings.PollSeconds).Label
-            ?? $"{_settings.PollSeconds} s";
-        _intervalMenu.Text = $"Odświeżaj co: {interval}";
+        _intervalMenu.Text = L.RefreshEvery(L.Interval(_settings.PollSeconds));
     }
 
     private void SaveAndRefreshMenu()
@@ -519,7 +582,7 @@ public sealed class TrayApp : ApplicationContext
         {
             slot.LowBatteryNotified = true;
             var icon = _icons[slot].Visible ? _icons[slot] : _icons.Values.First(i => i.Visible);
-            icon.ShowBalloonTip(8000, "Niski poziom baterii", $"{slot.Name}: {p}% – czas podładować.", ToolTipIcon.Warning);
+            icon.ShowBalloonTip(8000, L.LowBatteryTitle, L.LowBatteryBody(slot.Name, p), ToolTipIcon.Warning);
         }
     }
 
@@ -566,9 +629,12 @@ public sealed class TrayApp : ApplicationContext
         catch (Exception ex) { Log.Write($"Nie można otworzyć {target}: {ex.Message}"); }
     }
 
+    private void OnSessionEnding(object? sender, SessionEndingEventArgs e) => _settings.Save();
+
     protected override void ExitThreadCore()
     {
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        SystemEvents.SessionEnding -= OnSessionEnding;
         _timer.Stop();
         _settings.Save();
         foreach (var icon in _icons.Values)

@@ -179,7 +179,7 @@ public sealed class ToggleMenuItem : ToolStripMenuItem
         set
         {
             Checked = value;
-            AccessibleDescription = value ? "włączone" : "wyłączone";
+            AccessibleDescription = value ? L.On : L.OffSwitch;
             Invalidate();
         }
     }
@@ -231,7 +231,7 @@ public sealed class HeaderItem : ToolStripItem
 {
     private readonly Func<MenuPalette> _palette;
 
-    public HeaderItem(Func<MenuPalette> palette) : base("Tracker Baterii", null, null)
+    public HeaderItem(Func<MenuPalette> palette) : base(L.AppName, null, null)
     {
         _palette = palette;
         Enabled = false;
@@ -242,7 +242,7 @@ public sealed class HeaderItem : ToolStripItem
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
-    public override Size GetPreferredSize(Size constrainingSize) => new((int)(300 * S), (int)(34 * S));
+    public override Size GetPreferredSize(Size constrainingSize) => new((int)(330 * S), (int)(34 * S));
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -273,15 +273,16 @@ public sealed class DeviceCardItem : ToolStripItem
         _palette = palette;
         Click += onClick;
         AccessibleRole = AccessibleRole.StaticText;
-        ToolTipText = "Kliknij, aby odświeżyć";
+        ToolTipText = L.ClickToRefresh;
     }
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
-    public override Size GetPreferredSize(Size constrainingSize) => new((int)(300 * S), (int)(62 * S));
+    public override Size GetPreferredSize(Size constrainingSize) => new((int)(330 * S), (int)(62 * S));
 
     public void Refresh()
     {
+        ToolTipText = L.ClickToRefresh;
         AccessibleName = $"{_slot.KindLabel}: {_slot.Name}, {_slot.StatusText}";
         Invalidate();
     }
@@ -338,14 +339,7 @@ public sealed class DeviceCardItem : ToolStripItem
         var nameRect = new Rectangle((int)textX, (int)(card.Y + 9 * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
         TextRenderer.DrawText(g, _slot.Name, nameFont, nameRect, p.Text, flags | TextFormatFlags.EndEllipsis);
 
-        string sub = reading.State switch
-        {
-            DeviceState.Online when reading.Charging => $"{_slot.KindLabel} · ładowanie",
-            DeviceState.Online when reading.Percent <= 15 => $"{_slot.KindLabel} · niski poziom",
-            DeviceState.Online => _slot.KindLabel,
-            DeviceState.Offline => _slot.LastSeen is null ? $"{_slot.KindLabel} · wyłączone" : $"{_slot.KindLabel} · wyłączone, ostatnio {_slot.LastSeenText}",
-            _ => $"{_slot.KindLabel} · brak odbiornika",
-        };
+        string sub = _slot.ShortStatus;
         var subRect = new Rectangle((int)textX, (int)(card.Y + 27 * s), (int)(right - textX), (int)(15 * s));
         TextRenderer.DrawText(g, sub, subFont, subRect, p.Secondary, flags | TextFormatFlags.EndEllipsis);
 

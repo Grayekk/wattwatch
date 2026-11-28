@@ -2,6 +2,8 @@
 
 <h1 align="center">Tracker Baterii</h1>
 
+<p align="center"><a href="#english">English below</a> · interfejs po polsku i angielsku</p>
+
 <p align="center">
 Procent baterii myszy <b>Logitech G Pro X Superlight 2</b> i słuchawek <b>Razer BlackShark V2 Pro (2023)</b>
 na pasku zadań Windows – obok zegara – oraz w małym widgecie na pulpicie.
@@ -27,11 +29,14 @@ na pasku zadań Windows – obok zegara – oraz w małym widgecie na pulpicie.
 - **Menu w stylu Windows 11** – lewy lub prawy klik na ikonkę: karty obu urządzeń (procent, stan słownie,
   pasek), przełączniki ustawień, motyw jasny/ciemny jak w systemie.
 - **Widget na pulpicie** – przeciągalny, opcjonalnie zawsze na wierzchu, z przezroczystością 0–50%
-  i dwoma stylami (*Wygląd widgetu* w menu):
+  i dwoma stylami (*Widget – wygląd i położenie* w menu). **Zapamiętuje położenie** – stoi dokładnie tam,
+  gdzie go postawisz (także na pasku zadań drugiego monitora), po restarcie i po odłączeniu monitora.
+  Opcja **Zablokuj położenie** chroni przed przypadkowym przesunięciem.
 
   <img src="docs/widget.png" alt="Widget pełny"> &nbsp; <img src="docs/widget-minimal.png" alt="Widget minimalny: ikona myszy 72%, ikona słuchawek 18% (ładowanie)">
 
 - **Odświeżanie** co 30 s, 1, 2, 5, 15, 30, 45 minut albo co godzinę.
+- **Język**: polski / angielski / jak w systemie – przełączany od razu, bez restartu.
 - **Powiadomienie o niskiej baterii** (przy 15%) i **autostart z Windows**.
 - Działa **bez Logitech G HUB i bez Razer Synapse** (i nie przeszkadza im).
 - Lekka: ~13 MB pamięci prywatnej, zero CPU między odczytami, bez instalatora i bez zbierania danych.
@@ -52,6 +57,22 @@ na pasku zadań Windows – obok zegara – oraz w małym widgecie na pulpicie.
 Windows 11 chowa nowe ikonki pod strzałką `^`. Przeciągnij je na pasek albo włącz je w
 *Ustawienia → Personalizacja → Pasek zadań → Inne ikony na pasku zadań*
 (skrót: menu → *Ikony na pasku zadań* → *Przypnij ikony obok zegara…*).
+
+## Prywatność i pliki
+
+Aplikacja **nie łączy się z internetem** i zapisuje tylko:
+
+| Co | Gdzie |
+|---|---|
+| ustawienia (`settings.json`, zapis atomowy) | `%APPDATA%\TrackerBaterii\` |
+| log (`log.txt`, max 256 KB + jedna kopia `.old`) | `%APPDATA%\TrackerBaterii\` |
+| autostart – tylko gdy go włączysz | rejestr `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` → `TrackerBaterii` |
+
+Nic nie jest wypakowywane do `%TEMP%`, nie ma instalatora ani usług w tle. Jeśli przeniesiesz plik `.exe`,
+wpis autostartu sam poprawi ścieżkę przy następnym uruchomieniu.
+
+**Odinstalowanie:** wyłącz w menu „Uruchamiaj razem z Windows”, zamknij aplikację, usuń plik `.exe`
+i folder `%APPDATA%\TrackerBaterii`.
 
 ## Obsługiwane urządzenia
 
@@ -89,6 +110,7 @@ src/TrackerBaterii/
 ├─ Devices/LogitechProvider.cs    – HID++ 2.0 (Logitech)
 ├─ Devices/RazerHeadsetProvider.cs – protokół PA (Razer BlackShark V2 Pro 2023)
 ├─ UI/TrayIconRenderer.cs         – rysowanie ikonek (3 style)
+├─ Localization.cs                – teksty PL / EN
 ├─ UI/FluentMenu.cs               – menu w stylu Windows 11 (karty, przełączniki, renderer)
 ├─ UI/WidgetForm.cs               – widget na pulpicie
 └─ TrayApp.cs                     – zasobnik, menu, odświeżanie, powiadomienia
@@ -106,3 +128,24 @@ Projekt nie jest powiązany z Logitech ani Razer. Nazwy produktów należą do i
 ## Licencja
 
 [MIT](LICENSE)
+
+---
+
+<a id="english"></a>
+## English
+
+**Battery Tracker** shows the battery level of a **Logitech G Pro X Superlight 2** mouse and a
+**Razer BlackShark V2 Pro (2023)** headset in the Windows taskbar (next to the clock) and in a small desktop widget.
+No Logitech G HUB or Razer Synapse needed.
+
+- Two tray icons – percentage, or a device silhouette filled like a battery.
+- Windows 11–style menu (left or right click) with device cards and toggles.
+- Desktop widget: full or minimal, 0–50% transparency, always on top, **remembers its position**, **position lock**.
+- Refresh every 30 s … 1 hour, low battery notifications, start with Windows.
+- Language: Polish / English / same as Windows (switch in the menu: *Language / Język*).
+- Private: no network access; writes only `%APPDATA%\TrackerBaterii\` (settings + log) and, if enabled,
+  the `HKCU\…\Run` autostart entry. ~13 MB private memory.
+
+Download from [Releases](../../releases/latest): `TrackerBaterii.zip` (self-contained) or
+`TrackerBaterii-lite.exe` (needs [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+Build: `dotnet run --project src/TrackerBaterii`.
