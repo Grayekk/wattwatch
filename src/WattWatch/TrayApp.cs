@@ -31,6 +31,7 @@ public sealed class TrayApp : ApplicationContext
     private DateTime? _lastPoll;
     private WidgetForm? _widget;
     private ToolStripItem? _lastClicked;
+    private DeviceWatcher? _watcher;
 
     private HeaderItem _header = null!;
     private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _notifyItem = null!, _autostartItem = null!;
@@ -64,6 +65,9 @@ public sealed class TrayApp : ApplicationContext
         _timer.Tick += (_, _) => PollAsync();
         ScheduleNext();
         PollAsync();
+
+        // Wpięcie / odpięcie urządzenia, Bluetooth, wybudzenie ze snu → odczyt od razu, nie przy następnym terminie.
+        _watcher = new DeviceWatcher(() => PollAsync(force: true));
 
     }
 
@@ -389,10 +393,7 @@ public sealed class TrayApp : ApplicationContext
         var dd = _devicesMenu.DropDown;
         int px = (int)Math.Round(16 * _menu.DeviceDpi / 96.0);
         foreach (ToolStripItem old in dd.Items.Cast<ToolStripItem>().ToList())
-        {
-            old.Image?.Dispose();
-            old.Dispose();
-        }
+            DisposeTree(old);
         dd.Items.Clear();
 
         var all = _slots.Values.OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -421,6 +422,18 @@ public sealed class TrayApp : ApplicationContext
             m.ShowImageMargin = true;
             m.ShowCheckMargin = false;
         }
+    }
+
+    /// <summary>Zwalnia pozycję razem z podmenu i obrazkami (WinForms nie zwalnia obrazków sam).</summary>
+    private static void DisposeTree(ToolStripItem item)
+    {
+        if (item is ToolStripDropDownItem { HasDropDownItems: true } dd)
+            foreach (ToolStripItem child in dd.DropDownItems.Cast<ToolStripItem>().ToList())
+                DisposeTree(child);
+        var image = item.Image;
+        item.Image = null;
+        image?.Dispose();
+        item.Dispose();
     }
 
     /// <summary>Podmenu jednego urządzenia: pokazuj / ukryj i wybór ikony (automatycznie lub ręcznie).</summary>
@@ -708,7 +721,8 @@ public sealed class TrayApp : ApplicationContext
             return;
         if (force)
             _failStreak = 0;
-        RefreshMenuState();
+        try { RefreshMenuState(); }
+        catch (Exception ex) { Log.Write($"Menu: {ex.Message}"); }
 
         Task.Run(() =>
         {
@@ -732,15 +746,26 @@ public sealed class TrayApp : ApplicationContext
         {
             _ui.Post(_ =>
             {
+                // Flaga „trwa odczyt” zdejmowana zawsze – inaczej jeden wyjątek zatrzymałby odczyty na stałe.
                 Interlocked.Exchange(ref _polling, 0);
-                _lastPoll = DateTime.Now;
-                if (!t.IsFaulted)
-                    ApplyResults(t.Result);
-                ScheduleNext();
-                _firstPollDone = true;
-                UpdateUi();
-                RefreshMenuState();
-                ShowFirstRunHint();
+                try
+                {
+                    _lastPoll = DateTime.Now;
+                    if (!t.IsFaulted)
+                        ApplyResults(t.Result);
+                    _firstPollDone = true;
+                    UpdateUi();
+                    RefreshMenuState();
+                    ShowFirstRunHint();
+                }
+                catch (Exception ex)
+                {
+                    Log.Write($"Aktualizacja po odczycie: {ex}");
+                }
+                finally
+                {
+                    ScheduleNext();
+                }
             }, null);
         }, TaskScheduler.Default);
     }
@@ -897,8 +922,14 @@ public sealed class TrayApp : ApplicationContext
         if (visible.Count == 0)
             tip = $"{L.AppName} – {(_slots.Count == 0 ? L.NoDevicesYet : L.NoActiveDevices)}";
         else
-            tip = string.Join("\n", visible.Select(s =>
-                $"{s.KindLabel}: {s.PercentText}{(s.Online && s.Reading.Charging && s.Reading.Percent is not null ? " ⚡" : "")}"));
+        {
+            // Nazwy urządzeń (dwie pary słuchawek się nie pomylą); gdy się nie mieszczą (limit 127 znaków) – rodzaje.
+            string Line(DeviceSlot s, string label) =>
+                $"{label}: {s.PercentText}{(s.Online && s.Reading.Charging && s.Reading.Percent is not null ? " ⚡" : "")}";
+            tip = string.Join("\n", visible.Select(s => Line(s, s.Name)));
+            if (tip.Length > 127)
+                tip = string.Join("\n", visible.Select(s => Line(s, s.KindLabel)));
+        }
         _appIcon!.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 
@@ -943,6 +974,7 @@ public sealed class TrayApp : ApplicationContext
         SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
         SystemEvents.SessionEnding -= OnSessionEnding;
         _timer.Stop();
+        _watcher?.Dispose();
         _settings.Save();
         foreach (var icon in _icons.Values.Append(_appIcon).OfType<NotifyIcon>())
         {
