@@ -62,7 +62,8 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 **Do tego:**
 - **Urządzenia** w menu: dla każdego wykrytego urządzenia „Pokazuj” i wybór ikony; „Ukrywaj wyłączone urządzenia”,
 - menu w stylu Windows 11 (lewy lub prawy klik na ikonę), jasny / ciemny motyw jak w systemie,
-- odświeżanie co 30 s, 1, 2, 5, 15, 30, 45 min albo co godzinę,
+- odświeżanie co 30 s, 1, 2, 5, 15, 30, 45 min albo co godzinę – a po włączeniu / podłączeniu urządzenia,
+  połączeniu Bluetooth i wybudzeniu komputera **od razu** (ok. 2 s),
 - powiadomienie o niskiej baterii, autostart z Windows,
 - język polski / angielski / jak w systemie – zmiana od razu, bez restartu.
 
@@ -158,7 +159,8 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 **Also:**
 - **Devices** menu: “Show” and icon choice for every detected device; “Hide devices that are off”,
 - Windows 11–style menu (left or right click), follows the system light / dark theme,
-- refresh every 30 s, 1, 2, 5, 15, 30, 45 min or every hour,
+- refresh every 30 s, 1, 2, 5, 15, 30, 45 min or every hour – and **instantly** (~2 s) when a device is plugged in /
+  switched on, Bluetooth connects or the PC wakes up,
 - low battery notifications, start with Windows,
 - Polish / English / same as Windows – switches instantly, no restart.
 
