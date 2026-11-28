@@ -46,38 +46,39 @@ public sealed class LogitechProvider : IBatteryProvider
             return BatteryReading.NotFound;
         }
 
-        // Szybka ścieżka: znane już urządzenie.
-        if (_target is not null && candidates.FirstOrDefault(c => c.Path == _target.Path) is { } known)
-        {
-            try
-            {
-                using var ch = Channel.Open(known, all);
-                var r = ReadBattery(ch, _target);
-                if (r is not null)
-                    return r;
-            }
-            catch (Exception ex)
-            {
-                Log.Write($"Logitech: błąd odczytu: {ex.Message}");
-            }
-            return BatteryReading.Offline(_target.Name);
-        }
+        // Kolejność: najpierw mysz podłączona kablem (gdy kabel jest wpięty, mysz przechodzi w tryb
+        // przewodowy i odbiornik ją traci), potem odbiorniki. W obrębie grupy – ostatnio działające urządzenie.
+        var ordered = candidates
+            .OrderBy(c => IsReceiver(c) ? 1 : 0)
+            .ThenBy(c => c.Path == _target?.Path ? 0 : 1)
+            .ToList();
 
-        // Wyszukiwanie urządzenia z funkcją baterii.
-        foreach (var info in candidates)
+        string? fallbackName = _target?.Name;
+        foreach (var info in ordered)
         {
             try
             {
                 using var ch = Channel.Open(info, all);
-                bool isReceiver = info.ProductId is >= 0xC500 and <= 0xC5FF;
-                byte[] indices = isReceiver ? [1, 2, 3, 4, 5, 6] : [0xFF];
+
+                // Znane urządzenie: od razu odczyt baterii.
+                if (_target is not null && _target.Path == info.Path)
+                {
+                    var r = ReadBattery(ch, _target);
+                    if (r is not null)
+                        return r;
+                    continue; // nie odpowiada – może jest teraz podłączone inną drogą
+                }
+
+                byte[] indices = IsReceiver(info) ? [1, 2, 3, 4, 5, 6] : [0xFF];
                 foreach (byte idx in indices)
                 {
                     var target = Probe(ch, info.Path, idx);
                     if (target is null)
                         continue;
+                    if (_target?.Path != target.Path || _target.DeviceIndex != target.DeviceIndex)
+                        Log.Write($"Logitech: znaleziono \"{target.Name}\" (PID {info.ProductId:X4}, " +
+                                  $"{(IsReceiver(info) ? $"odbiornik, indeks {idx}" : "kabel")}, funkcja {target.Feature:X4})");
                     _target = target;
-                    Log.Write($"Logitech: znaleziono \"{target.Name}\" (PID {info.ProductId:X4}, indeks {idx}, funkcja {target.Feature:X4})");
                     return ReadBattery(ch, target) ?? BatteryReading.Offline(target.Name);
                 }
             }
@@ -88,8 +89,11 @@ public sealed class LogitechProvider : IBatteryProvider
         }
 
         // Odbiornik jest, ale mysz nie odpowiada (wyłączona albo poza zasięgiem).
-        return BatteryReading.Offline();
+        return BatteryReading.Offline(fallbackName);
     }
+
+    /// <summary>Odbiorniki Logitech (LIGHTSPEED / Unifying / Bolt) mają PID 0xC5xx; mysz na kablu ma własny PID.</summary>
+    private static bool IsReceiver(HidDeviceInfo info) => info.ProductId is >= 0xC500 and <= 0xC5FF;
 
     private static Target? Probe(Channel ch, string path, byte idx)
     {

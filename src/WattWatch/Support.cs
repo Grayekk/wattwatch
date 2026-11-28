@@ -163,8 +163,8 @@ public static class Autostart
     }
 
     /// <summary>
-    /// Jeśli autostart był włączony, ale plik .exe przeniesiono, wpis w rejestrze wskazywałby starą ścieżkę.
-    /// Wywoływane przy starcie: poprawia ścieżkę na aktualną.
+    /// Jeśli autostart był włączony, ale plik .exe przeniesiono, wpis w rejestrze wskazywałby nieistniejący plik.
+    /// Wywoływane przy starcie: wtedy (i tylko wtedy) poprawia ścieżkę na aktualną.
     /// </summary>
     public static void RepairPath()
     {
@@ -179,10 +179,13 @@ public static class Autostart
                 key.SetValue(ValueName, Command);
                 Log.Write("Autostart: przeniesiono wpis ze starej nazwy");
             }
-            if (key?.GetValue(ValueName) is string s && !s.Equals(Command, StringComparison.OrdinalIgnoreCase))
+            // Tylko gdy stary plik już nie istnieje (faktycznie przeniesiony) – uruchomienie innej kopii
+            // (np. nowej wersji z „Pobranych” na próbę) nie może przejąć autostartu.
+            if (key?.GetValue(ValueName) is string s && !s.Equals(Command, StringComparison.OrdinalIgnoreCase)
+                && !File.Exists(s.Trim().Trim('"')))
             {
                 key.SetValue(ValueName, Command);
-                Log.Write($"Autostart: zaktualizowano ścieżkę ({s} → {Command})");
+                Log.Write($"Autostart: plik przeniesiono – zaktualizowano ścieżkę ({s} → {Command})");
             }
         }
         catch (Exception ex)
