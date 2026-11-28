@@ -82,10 +82,11 @@ public sealed class FluentMenuRenderer(Func<MenuPalette> palette) : ToolStripRen
             return;
         if (!e.Item.Selected || !e.Item.Enabled)
             return;
-        float s = e.Item.Owner?.DeviceDpi / 96f ?? 1f;
-        var r = new RectangleF(4 * s, 1 * s, e.Item.Width - 8 * s, e.Item.Height - 2 * s);
+        float s = MenuGrid.Scale(e.Item);
+        float left = MenuGrid.X(e.Item, MenuGrid.Edge), right = MenuGrid.Right(e.Item, MenuGrid.Edge);
+        var r = new RectangleF(left, 1 * s, right - left, e.Item.Height - 2 * s);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        FluentMenu.FillRounded(e.Graphics, P.Hover, r, 4 * s);
+        FluentMenu.FillRounded(e.Graphics, P.Hover, r, MenuGrid.Radius * s);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -93,35 +94,41 @@ public sealed class FluentMenuRenderer(Func<MenuPalette> palette) : ToolStripRen
         e.TextColor = !e.Item.Enabled ? P.Disabled
             : e.Text == e.Item.Text ? P.Text
             : P.Secondary; // tekst „skrótu” – wartość po prawej, np. „1 minuta”
-        e.TextFormat |= TextFormatFlags.NoPrefix;
+        // Tekst na całą wysokość wiersza i wyśrodkowany w pionie – WinForms domyślnie
+        // przykleja go do góry obszaru tekstu, przez co był wyżej niż ikony i przełączniki.
+        e.TextFormat = (e.TextFormat & ~(TextFormatFlags.Top | TextFormatFlags.Bottom))
+                       | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+        var tr = e.TextRectangle;
+        tr = new Rectangle(tr.X, 0, tr.Width, e.Item.Height);
 
         // Menu główne nie ma marginesu ikon (żeby karty mogły zająć całą szerokość) –
-        // glif rysujemy sami, a tekst przesuwamy w prawo.
+        // ikonę rysujemy sami na siatce, a tekst zaczyna się w kolumnie MenuGrid.Text.
         if (e.Text == e.Item.Text && FluentMenu.GlyphFor(e.Item) is { } glyph)
         {
-            float s = e.Item.Owner?.DeviceDpi / 96f ?? 1f;
-            int gx = (int)(14 * s);
+            int gx = (int)Math.Round(MenuGrid.X(e.Item, MenuGrid.Content));
             e.Graphics.DrawImage(glyph, gx, (e.Item.Height - glyph.Height) / 2, glyph.Width, glyph.Height);
-            var r = e.TextRectangle;
-            int shift = gx + glyph.Width + (int)(12 * s) - r.X;
-            e.TextRectangle = new Rectangle(r.X + shift, r.Y, r.Width, r.Height);
+            int tx = (int)Math.Round(MenuGrid.X(e.Item, MenuGrid.Text));
+            tr = new Rectangle(tx, 0, Math.Max(0, tr.Right - tx), e.Item.Height);
         }
+        e.TextRectangle = tr;
         base.OnRenderItemText(e);
     }
 
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
     {
-        float s = e.Item.Owner?.DeviceDpi / 96f ?? 1f;
+        float s = MenuGrid.Scale(e.Item);
         int y = e.Item.Height / 2;
         using var pen = new Pen(P.Separator, Math.Max(1f, s));
-        e.Graphics.DrawLine(pen, 12 * s, y, e.Item.Width - 12 * s, y);
+        e.Graphics.DrawLine(pen, MenuGrid.X(e.Item, MenuGrid.Edge + 4), y, MenuGrid.Right(e.Item, MenuGrid.Edge + 4), y);
     }
 
     protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
     {
         float s = e.Item?.Owner?.DeviceDpi / 96f ?? 1f;
         var r = e.ArrowRectangle;
-        float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f, d = 3.5f * s;
+        float d = 3.5f * s;
+        float cx = e.Item is null ? r.X + r.Width / 2f : MenuGrid.Right(e.Item, MenuGrid.Content) - d / 2;
+        float cy = r.Y + r.Height / 2f;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var pen = new Pen(e.Item?.Enabled == false ? P.Disabled : P.Secondary, 1.3f * s)
         {
@@ -192,7 +199,7 @@ public sealed class ToggleMenuItem : ToolStripMenuItem
         var p = _palette();
         float s = S;
         float w = 32 * s, h = 16 * s;
-        float x = Width - w - 14 * s, y = (Height - h) / 2f;
+        float x = MenuGrid.Right(this, MenuGrid.Content) - w, y = (Height - h) / 2f;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var track = new RectangleF(x, y, w, h);
@@ -242,7 +249,7 @@ public sealed class HeaderItem : ToolStripItem
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
-    public override Size GetPreferredSize(Size constrainingSize) => new((int)(330 * S), (int)(34 * S));
+    public override Size GetPreferredSize(Size constrainingSize) => new(MenuGrid.FillWidth(this, 300), (int)(34 * S));
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -254,10 +261,12 @@ public sealed class HeaderItem : ToolStripItem
         using var title = new Font(FluentMenu.UiFamily, 13f * s, FontStyle.Bold, GraphicsUnit.Pixel);
         using var small = new Font(FluentMenu.UiFamily, 11.5f * s, GraphicsUnit.Pixel);
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
-        TextRenderer.DrawText(g, Glyphs.Battery, glyph, new Rectangle((int)(14 * s), 0, (int)(18 * s), Height), p.AccentText, flags);
-        TextRenderer.DrawText(g, Text, title, new Rectangle((int)(38 * s), 0, Width, Height), p.Text, flags);
+        int gx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Content)), tx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Text));
+        TextRenderer.DrawText(g, Glyphs.Battery, glyph, new Rectangle(gx, 0, (int)(18 * s), Height), p.AccentText, flags);
+        TextRenderer.DrawText(g, Text, title, new Rectangle(tx, 0, Width, Height), p.Text, flags);
         var rs = TextRenderer.MeasureText(g, RightText, small, Size.Empty, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, RightText, small, new Rectangle(Width - rs.Width - (int)(14 * s), 0, rs.Width + 2, Height), p.Secondary, flags);
+        int rx = (int)Math.Round(MenuGrid.Right(this, MenuGrid.Content)) - rs.Width;
+        TextRenderer.DrawText(g, RightText, small, new Rectangle(rx, 0, rs.Width + 2, Height), p.Secondary, flags);
     }
 }
 
@@ -278,7 +287,7 @@ public sealed class DeviceCardItem : ToolStripItem
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
-    public override Size GetPreferredSize(Size constrainingSize) => new((int)(330 * S), (int)(62 * S));
+    public override Size GetPreferredSize(Size constrainingSize) => new(MenuGrid.FillWidth(this, 320), (int)(62 * S));
 
     public void Refresh()
     {
@@ -296,7 +305,8 @@ public sealed class DeviceCardItem : ToolStripItem
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
         // Karta: delikatnie wyróżnione tło, przy najechaniu mocniej.
-        var card = new RectangleF(6 * s, 2 * s, Width - 12 * s, Height - 4 * s);
+        float cl = MenuGrid.X(this, MenuGrid.Edge), cr = MenuGrid.Right(this, MenuGrid.Edge);
+        var card = new RectangleF(cl, 2 * s, cr - cl, Height - 4 * s);
         FluentMenu.FillRounded(g, Selected ? p.Hover : Blend(p.Background, p.Hover, 0.45f), card, 6 * s);
 
         var reading = _slot.Reading;
@@ -305,15 +315,15 @@ public sealed class DeviceCardItem : ToolStripItem
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
 
         // Symbol urządzenia w kółku
-        float cs = 34 * s;
-        var circle = new RectangleF(card.X + 10 * s, card.Y + (card.Height - cs) / 2, cs, cs);
+        float cs = 32 * s;
+        var circle = new RectangleF(MenuGrid.X(this, MenuGrid.Content) - 2 * s, card.Y + (card.Height - cs) / 2, cs, cs);
         using (var cb = new SolidBrush(p.Background))
             g.FillEllipse(cb, circle);
         float inset = cs * 0.24f;
         TrayIconRenderer.DrawKindIcon(g, _slot.Kind, RectangleF.Inflate(circle, -inset, -inset), online ? p.Text : p.Disabled);
 
-        float textX = circle.Right + 10 * s;
-        float right = card.Right - 12 * s;
+        float textX = circle.Right + 12 * s;
+        float right = MenuGrid.Right(this, MenuGrid.Content);
 
         // Procent (+ glif błyskawicy przy ładowaniu – nie tylko kolor)
         using var pctFont = new Font(FluentMenu.UiFamily, 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
@@ -351,6 +361,43 @@ public sealed class DeviceCardItem : ToolStripItem
 
     private static Color Blend(Color a, Color b, float t) => Color.FromArgb(
         (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+}
+
+/// <summary>
+/// Jedna siatka dla całego menu (w px przy 100% skalowania). Dzięki niej tło pozycji, karty, separatory,
+/// ikony, tekst i elementy po prawej (przełączniki, strzałki, procenty) zaczynają się i kończą w tych samych miejscach.
+/// </summary>
+public static class MenuGrid
+{
+    /// <summary>Odstęp tła pozycji / kart / separatorów od krawędzi menu.</summary>
+    public const float Edge = 8;
+    /// <summary>Odstęp treści (ikona po lewej, przełącznik / strzałka / procent po prawej) od krawędzi menu.</summary>
+    public const float Content = 16;
+    /// <summary>Początek tekstu pozycji z ikoną.</summary>
+    public const float Text = 44;
+    public const float Radius = 5;
+
+    public static float Scale(ToolStripItem item) => (item.Owner?.DeviceDpi ?? 96) / 96f;
+
+    /// <summary>
+    /// Szerokość własnego elementu (karta, nagłówek): do prawej krawędzi menu minus mały zapas, który
+    /// gwarantuje, że element nigdy nie poszerzy menu (szerokość wyznaczają zwykłe pozycje).
+    /// </summary>
+    public static int FillWidth(ToolStripItem item, float minimum)
+    {
+        float s = Scale(item);
+        int fromOwner = (item.Owner?.ClientSize.Width ?? 0) - (int)Math.Ceiling(Edge * s) - (int)Math.Ceiling(4 * s);
+        return Math.Max((int)(minimum * s), fromOwner);
+    }
+
+    /// <summary>Szerokość menu (pozycje WinForms bywają o 1–2 px węższe / przesunięte – liczymy od menu).</summary>
+    public static float OwnerWidth(ToolStripItem item) => item.Owner?.ClientSize.Width ?? item.Width;
+
+    /// <summary>Współrzędna X w układzie pozycji dla punktu położonego <paramref name="fromLeft"/> od lewej krawędzi menu.</summary>
+    public static float X(ToolStripItem item, float fromLeft) => fromLeft * Scale(item) - item.Bounds.X;
+
+    /// <summary>Współrzędna X w układzie pozycji dla punktu położonego <paramref name="fromRight"/> od prawej krawędzi menu.</summary>
+    public static float Right(ToolStripItem item, float fromRight) => OwnerWidth(item) - fromRight * Scale(item) - item.Bounds.X;
 }
 
 public static class FluentMenu

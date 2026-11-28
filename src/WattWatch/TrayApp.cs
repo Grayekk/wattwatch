@@ -239,7 +239,6 @@ public sealed class TrayApp : ApplicationContext
         _menu.Closed += (_, _) => _hoverTimer.Stop();
         _hoverTimer.Interval = 100;
         _hoverTimer.Tick += (_, _) => HoverWatchTick();
-        _menu.LayoutCompleted += (_, _) => FixLayout();
         HookWindowStyle(_menu);
         ApplyTexts();
         ApplyMenuTheme();
@@ -371,9 +370,6 @@ public sealed class TrayApp : ApplicationContext
         }
         for (int i = 0; i < _cardItems.Count; i++)
             _menu.Items.Insert(1 + i, _cardItems[i]);
-        _cardWidth = 0;
-        foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
-            it.AutoSize = true;
         foreach (var card in _cardItems.OfType<DeviceCardItem>())
             card.Refresh();
         _menu.ResumeLayout();
@@ -510,9 +506,6 @@ public sealed class TrayApp : ApplicationContext
     {
         foreach (var apply in _texts)
             apply();
-        _cardWidth = 0;
-        foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
-            it.AutoSize = true;
         _cardsKey = "";
         RebuildCards();
         _widget?.DataChanged();
@@ -524,39 +517,6 @@ public sealed class TrayApp : ApplicationContext
         Bind(item, text);
         return item;
     }
-
-    /// <summary>
-    /// Karty i nagłówek na całą szerokość menu – ToolStripDropDownMenu domyślnie stawia
-    /// elementy inne niż ToolStripMenuItem dopiero za marginesem ikon.
-    /// </summary>
-    private void FixLayout()
-    {
-        if (_fixingLayout) return;
-        _fixingLayout = true;
-        try
-        {
-            int inset = (int)(2 * _menu.DeviceDpi / 96f);
-            // Szerokość liczona raz (z menu wyznaczonego przez zwykłe pozycje) – inaczej karta
-            // poszerzałaby menu, a menu kartę, w nieskończoność.
-            if (_cardWidth == 0)
-                _cardWidth = _menu.ClientSize.Width - 2 * inset;
-            foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
-            {
-                int left = it.Margin.Left - it.Bounds.X + inset;
-                if (it.Margin.Left != left)
-                    it.Margin = new Padding(left, it.Margin.Top, 0, it.Margin.Bottom);
-                if (it.AutoSize || it.Width != _cardWidth)
-                {
-                    it.AutoSize = false;
-                    it.Size = new Size(_cardWidth, it.Height);
-                }
-            }
-        }
-        finally { _fixingLayout = false; }
-    }
-
-    private bool _fixingLayout;
-    private int _cardWidth;
 
     /// <summary>Wiersze ≈32 px jak w menu Windows 11 (domyślnie WinForms daje 22 px).</summary>
     private static T Roomy<T>(T item) where T : ToolStripMenuItem
@@ -591,9 +551,6 @@ public sealed class TrayApp : ApplicationContext
     private void ApplyMenuTheme()
     {
         _palette = MenuPalette.Current;
-        _cardWidth = 0;
-        foreach (var it in _menu.Items.OfType<ToolStripItem>().Where(i => i is HeaderItem or DeviceCardItem))
-            it.AutoSize = true;
         int px =(int)Math.Round(16 * _menu.DeviceDpi / 96.0);
         var scaling = new Size(px, px);
 
