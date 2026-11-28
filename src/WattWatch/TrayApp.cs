@@ -131,7 +131,7 @@ public sealed class TrayApp : ApplicationContext
 
         // Ikony na pasku: jedna zbiorcza albo osobne + styl (z podglądem)
         _styleMenu = GlyphItem(() => L.TrayIcons, Glyphs.Battery, null);
-        foreach (var mode in new[] { TrayMode.Single, TrayMode.PerDevice })
+        foreach (var mode in new[] { TrayMode.Single, TrayMode.PerDevice, TrayMode.LogoOnly })
         {
             var item = Roomy(new RadioMenuItem("", mode, (_, _) =>
             {
@@ -139,7 +139,12 @@ public sealed class TrayApp : ApplicationContext
                 UpdateUi();
                 SaveAndRefreshMenu();
             }));
-            Bind(item, () => mode == TrayMode.Single ? L.TrayModeSingle : L.TrayModePerDevice);
+            Bind(item, () => mode switch
+            {
+                TrayMode.Single => L.TrayModeSingle,
+                TrayMode.PerDevice => L.TrayModePerDevice,
+                _ => L.TrayModeLogo,
+            });
             _styleMenu.DropDownItems.Add(item);
         }
         _styleMenu.DropDownItems.Add(new ToolStripSeparator());
@@ -234,7 +239,10 @@ public sealed class TrayApp : ApplicationContext
         foreach (var sub in Submenus)
             HookSubmenu(sub.DropDown);
 
-        _menu.Opening += (_, _) => RefreshMenuState();
+        _menu.Opening += (_, _) =>
+        {
+            RefreshMenuState();
+        };
         _menu.Opened += (_, _) => StartHoverWatch();
         _menu.Closed += (_, _) => _hoverTimer.Stop();
         _hoverTimer.Interval = 100;
@@ -508,6 +516,7 @@ public sealed class TrayApp : ApplicationContext
             apply();
         _cardsKey = "";
         RebuildCards();
+        _menu.PerformLayout();
         _widget?.DataChanged();
     }
 
@@ -815,7 +824,8 @@ public sealed class TrayApp : ApplicationContext
         var visible = VisibleSlots;
         var visibleIds = visible.Select(s => s.Id).ToHashSet();
 
-        bool single = _settings.TrayMode == TrayMode.Single;
+        // „jedna ikona” i „tylko logo” – na pasku jest wyłącznie ikona WattWatch
+        bool single = _settings.TrayMode != TrayMode.PerDevice;
 
         // ── Tryb „osobna ikona dla każdego urządzenia” ──
         if (!single)
@@ -866,9 +876,9 @@ public sealed class TrayApp : ApplicationContext
     /// </summary>
     private void UpdateAppIcon(List<DeviceSlot> visible, bool single, bool light, int size)
     {
-        var lowest = single
+        var lowest = _settings.TrayMode == TrayMode.Single
             ? visible.Where(s => s.Online && s.Reading.Percent is not null).MinBy(s => s.Reading.Percent)
-            : null;
+            : null; // „tylko logo” albo brak urządzeń – samo logo
 
         string key = lowest is null ? "app"
             : $"{lowest.Reading.Percent}|{lowest.Reading.Charging}|{light}|{_settings.IconStyle}|{size}";

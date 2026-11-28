@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
@@ -234,14 +235,22 @@ public sealed class RadioMenuItem : ToolStripMenuItem
 }
 
 /// <summary>Nagłówek menu: nazwa aplikacji i czas ostatniego odczytu.</summary>
-public sealed class HeaderItem : ToolStripItem
+/// <remarks>
+/// Pozycja menu (ToolStripMenuItem), a nie zwykły ToolStripItem: WinForms rozciąga pozycje menu na całą
+/// szerokość, a szerokość menu liczy z ich tekstów – dzięki temu nagłówek i karty zawsze kończą się równo
+/// z krawędzią i nie mogą poszerzać menu (własne elementy powodowały, że menu rosło przy każdym układzie).
+/// </remarks>
+public sealed class HeaderItem : ToolStripMenuItem
 {
     private readonly Func<MenuPalette> _palette;
 
-    public HeaderItem(Func<MenuPalette> palette) : base(L.AppName, null, null)
+    public HeaderItem(Func<MenuPalette> palette) : base(L.AppName)
     {
         _palette = palette;
         Enabled = false;
+        // miejsce na „odczyt 13:36” po prawej
+        ShortcutKeyDisplayString = "      ";
+        ShowShortcutKeys = true;
     }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -249,7 +258,7 @@ public sealed class HeaderItem : ToolStripItem
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
-    public override Size GetPreferredSize(Size constrainingSize) => new(MenuGrid.FillWidth(this, 300), (int)(34 * S));
+    public override Size GetPreferredSize(Size constrainingSize) => new(base.GetPreferredSize(constrainingSize).Width, (int)(34 * S));
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -271,13 +280,19 @@ public sealed class HeaderItem : ToolStripItem
 }
 
 /// <summary>Karta urządzenia: symbol, nazwa, stan słownie, procent i pasek poziomu.</summary>
-public sealed class DeviceCardItem : ToolStripItem
+public sealed class DeviceCardItem : ToolStripMenuItem
 {
     private readonly DeviceSlot _slot;
     private readonly Func<MenuPalette> _palette;
 
-    public DeviceCardItem(DeviceSlot slot, Func<MenuPalette> palette, EventHandler onClick) : base(slot.Name, null, null)
+    // Tekst pozycji służy tylko do wyliczenia szerokości menu (rysujemy sami): nazwa + zapas na pogrubienie
+    // i kółko z ikoną, żeby długie nazwy (np. „Logitech G Pro X Superlight 2”) mieściły się bez ucinania.
+    public DeviceCardItem(DeviceSlot slot, Func<MenuPalette> palette, EventHandler onClick)
+        : base(slot.Name + "    ")
     {
+        // szerokość menu liczona z tekstu: nazwa + kolumna ikony (pusty obraz) + miejsce na procent
+        ShortcutKeyDisplayString = "     ";
+        ShowShortcutKeys = true;
         _slot = slot;
         _palette = palette;
         Click += onClick;
@@ -287,7 +302,7 @@ public sealed class DeviceCardItem : ToolStripItem
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
-    public override Size GetPreferredSize(Size constrainingSize) => new(MenuGrid.FillWidth(this, 320), (int)(62 * S));
+    public override Size GetPreferredSize(Size constrainingSize) => new(base.GetPreferredSize(constrainingSize).Width, (int)(62 * S));
 
     public void Refresh()
     {
@@ -379,16 +394,6 @@ public static class MenuGrid
 
     public static float Scale(ToolStripItem item) => (item.Owner?.DeviceDpi ?? 96) / 96f;
 
-    /// <summary>
-    /// Szerokość własnego elementu (karta, nagłówek): do prawej krawędzi menu minus mały zapas, który
-    /// gwarantuje, że element nigdy nie poszerzy menu (szerokość wyznaczają zwykłe pozycje).
-    /// </summary>
-    public static int FillWidth(ToolStripItem item, float minimum)
-    {
-        float s = Scale(item);
-        int fromOwner = (item.Owner?.ClientSize.Width ?? 0) - (int)Math.Ceiling(Edge * s) - (int)Math.Ceiling(4 * s);
-        return Math.Max((int)(minimum * s), fromOwner);
-    }
 
     /// <summary>Szerokość menu (pozycje WinForms bywają o 1–2 px węższe / przesunięte – liczymy od menu).</summary>
     public static float OwnerWidth(ToolStripItem item) => item.Owner?.ClientSize.Width ?? item.Width;

@@ -65,6 +65,8 @@ public enum TrayMode
     Single,
     /// <summary>Osobna ikona dla każdego urządzenia.</summary>
     PerDevice,
+    /// <summary>Zawsze samo logo WattWatch – poziomy tylko w dymku, menu i widgecie.</summary>
+    LogoOnly,
 }
 
 public enum WidgetStyle

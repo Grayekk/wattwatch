@@ -102,6 +102,7 @@ public static class L
     public static string StyleSymbol => T("Ikona wypełniona jak bateria", "Icon filled like a battery");
     public static string TrayModeSingle => T("Jedna ikona WattWatch (najniższy poziom)", "One WattWatch icon (lowest level)");
     public static string TrayModePerDevice => T("Osobna ikona dla każdego urządzenia", "Separate icon for each device");
+    public static string TrayModeLogo => T("Tylko logo aplikacji", "App logo only");
     public static string ShowDevice => T("Pokazuj", "Show");
     public static string IconAuto(string detected) => T($"Ikona automatycznie ({detected})", $"Icon: automatic ({detected})");
     public static string IconOf(string kind) => T($"Ikona: {kind}", $"Icon: {kind}");

@@ -35,8 +35,9 @@ nie łączy się z internetem i zajmuje ~15 MB pamięci.
 ### ✨ Funkcje
 
 **Ikona obok zegara** – domyślnie **jedna ikona WattWatch** z najniższym poziomem baterii; po najechaniu
-dymek z listą wszystkich urządzeń. Jednym kliknięciem w menu (*Ikony na pasku zadań*) przełączysz na
-**osobną ikonę dla każdego urządzenia**. Wyłączone urządzenia znikają same.
+dymek z listą wszystkich urządzeń. W menu (*Ikony na pasku zadań*) przełączysz na **osobną ikonę dla każdego
+urządzenia** albo na **samo logo aplikacji** (poziomy tylko w dymku, menu i widgecie). Wyłączone urządzenia znikają same,
+a gdy nie ma żadnego włączonego – na pasku jest logo WattWatch.
 
 <img src="docs/tray-icons.png" width="480" alt="Górny rząd: styl Procent. Dolny rząd: styl Ikona – bateria zbiorcza, mysz, klawiatura, słuchawki, douszne, pad">
 
@@ -136,7 +137,8 @@ switched on. Works **without G HUB or Synapse**, never goes online, ~15 MB of me
 ### ✨ Features
 
 **Tray icon** – by default **one WattWatch icon** showing the lowest battery level, with all devices listed in its
-tooltip. One click in the menu (*Taskbar icons*) switches to **a separate icon per device**. Devices that are off disappear.
+tooltip. In the menu (*Taskbar icons*) you can switch to **a separate icon per device** or to **the app logo only**
+(levels just in the tooltip, menu and widget). Devices that are off disappear; with nothing switched on you see the WattWatch logo.
 
 | Style | Looks like |
 |---|---|
