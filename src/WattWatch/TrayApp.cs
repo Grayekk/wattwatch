@@ -56,6 +56,10 @@ public sealed class TrayApp : ApplicationContext
             _slots[id] = new DeviceSlot(id, known);
 
         BuildMenu();
+        // Ikona WattWatch tworzona ZAWSZE jako pierwsza: Windows rozpoznaje ikony zasobnika po numerze
+        // w programie (1, 2, 3…), więc dzięki temu to zawsze ten sam wpis w „Inne ikony na pasku zadań”
+        // (przypięcie obok zegara nie ginie, a lista nie zapełnia się kopiami WattWatch).
+        _appIcon = NewIcon();
         UpdateUi();
 
         if (_settings.ShowWidget)
