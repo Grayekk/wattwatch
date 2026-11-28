@@ -224,8 +224,9 @@ public sealed class TrayApp : ApplicationContext
             GlyphItem(() => L.Exit, Glyphs.Close, (_, _) => ExitThread()),
         ]);
 
-        // Przełączniki i opcje wyglądu widgetu nie zamykają menu – od razu widać zmianę.
-        bool KeepOpen(ToolStripItem? i) => i is ToggleMenuItem || (i is RadioMenuItem && i.Owner == _widgetMenu.DropDown);
+        // Wybór opcji nie zamyka menu – od razu widać zmianę. Zamykają tylko akcje, które coś otwierają
+        // (folder, ustawienia Windows, wyjście). Menu znika samo, gdy kursor z niego zjedzie (HoverWatch).
+        bool KeepOpen(ToolStripItem? i) => i is ToggleMenuItem or RadioMenuItem or DeviceCardItem || i == refresh;
         _menu.ItemClicked += (_, e) => _lastClicked = e.ClickedItem;
         _menu.Closing += (_, e) =>
         {
@@ -245,10 +246,59 @@ public sealed class TrayApp : ApplicationContext
         }
 
         _menu.Opening += (_, _) => RefreshMenuState();
+        _menu.Opened += (_, _) => StartHoverWatch();
+        _menu.Closed += (_, _) => _hoverTimer.Stop();
+        _hoverTimer.Interval = 100;
+        _hoverTimer.Tick += (_, _) => HoverWatchTick();
         _menu.LayoutCompleted += (_, _) => FixLayout();
         HookWindowStyle(_menu);
         ApplyTexts();
         ApplyMenuTheme();
+    }
+
+    // ── Zamykanie menu po zjechaniu kursorem ──
+    private readonly System.Windows.Forms.Timer _hoverTimer = new();
+    private bool _menuEntered;
+    private long _outsideSince;
+    private const int LeaveCloseDelayMs = 450;
+
+    private void StartHoverWatch()
+    {
+        _menuEntered = false;
+        _outsideSince = 0;
+        _hoverTimer.Start();
+    }
+
+    /// <summary>
+    /// Gdy kursor raz wjechał na menu (lub podmenu), a potem z niego zjechał na dłużej niż
+    /// <see cref="LeaveCloseDelayMs"/>, menu się zamyka. Zanim kursor wjedzie (np. tuż po kliknięciu
+    /// ikony w zasobniku), menu zachowuje się normalnie – zamyka je klik obok.
+    /// </summary>
+    private void HoverWatchTick()
+    {
+        if (!_menu.Visible)
+        {
+            _hoverTimer.Stop();
+            return;
+        }
+        var pos = Cursor.Position;
+        int margin = (int)(8 * _menu.DeviceDpi / 96f);
+        bool inside = new[] { (ToolStripDropDown)_menu }
+            .Concat(Submenus.Select(m => m.DropDown).Where(d => d.Visible))
+            .Any(d => Rectangle.Inflate(d.Bounds, margin, margin).Contains(pos));
+
+        if (inside)
+        {
+            _menuEntered = true;
+            _outsideSince = 0;
+        }
+        else if (_menuEntered)
+        {
+            if (_outsideSince == 0)
+                _outsideSince = Environment.TickCount64;
+            else if (Environment.TickCount64 - _outsideSince >= LeaveCloseDelayMs)
+                _menu.Close(ToolStripDropDownCloseReason.CloseCalled);
+        }
     }
 
     private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu];
