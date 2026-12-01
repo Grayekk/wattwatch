@@ -317,13 +317,23 @@ public sealed class TrayApp : ApplicationContext
             _lastClicked = null;
         };
         foreach (var sub in Submenus)
+        {
             HookSubmenu(sub.DropDown);
+            // Podmenu zawsze w lewo: menu stoi przy prawej krawędzi ekranu (obok zegara), więc w prawo
+            // Windows wysuwał je na sąsiedni monitor albo poza widok.
+            sub.DropDownDirection = ToolStripDropDownDirection.Left;
+        }
 
         _menu.Opening += (_, _) =>
         {
             RefreshMenuState();
         };
-        _menu.Opened += (_, _) => StartHoverWatch();
+        _menu.Opened += (_, _) =>
+        {
+            StartHoverWatch();
+            foreach (var card in _cardItems.OfType<DeviceCardItem>())
+                card.AnimateIn();   // paski baterii rosną do swojego poziomu
+        };
         _menu.Closed += (_, _) => _hoverTimer.Stop();
         _hoverTimer.Interval = 100;
         _hoverTimer.Tick += (_, _) => HoverWatchTick();
@@ -543,6 +553,7 @@ public sealed class TrayApp : ApplicationContext
             Image = TrayIconRenderer.KindImage(slot.Kind, color, px),
             ImageScaling = ToolStripItemImageScaling.None,
         });
+        item.DropDownDirection = ToolStripDropDownDirection.Left;
         var dd = (ToolStripDropDownMenu)item.DropDown;
         dd.Renderer = _menu.Renderer;
         dd.BackColor = _palette.Background;
@@ -786,7 +797,13 @@ public sealed class TrayApp : ApplicationContext
     private void HookWindowStyle(ToolStripDropDown dd)
     {
         dd.HandleCreated += (_, _) => FluentMenu.ApplyWindowStyle(dd, _palette);
-        dd.Opening += (_, _) => FluentMenu.ApplyWindowStyle(dd, _palette);
+        dd.Opening += (_, _) =>
+        {
+            FluentMenu.ApplyWindowStyle(dd, _palette);
+            if (Anim.Enabled)
+                dd.Opacity = 0;   // płynne pojawienie się – start od przezroczystego
+        };
+        dd.Opened += (_, _) => Anim.Run(140, t => { if (!dd.IsDisposed) dd.Opacity = t; });
     }
 
     /// <summary>Kolory, glify i podglądy dopasowane do aktualnego motywu i DPI.</summary>

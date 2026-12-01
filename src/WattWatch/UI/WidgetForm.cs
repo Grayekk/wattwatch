@@ -175,15 +175,54 @@ public sealed class WidgetForm : Form
         TopMost = _settings.WidgetTopMost;
         EnsureTopMost(onlyIfLost: false);
         Cursor = _settings.WidgetLocked ? Cursors.Default : Cursors.SizeAll;
-        Opacity = 1.0 - Math.Clamp(_settings.WidgetTransparency, 0, 90) / 100.0;
+        Opacity = TargetOpacity;
         ApplySize();
         Invalidate();
     }
 
     /// <summary>Nowe odczyty – w trybie minimalnym szerokość zależy od tekstu.</summary>
+    private double TargetOpacity => 1.0 - Math.Clamp(_settings.WidgetTransparency, 0, 90) / 100.0;
+
+    // ── animacje: łagodne pojawienie się i płynne paski ──
+    private readonly Dictionary<string, double> _shown = new();
+    private IDisposable? _fade, _bars;
+
+    private static int TargetOf(DeviceSlot s) => (s.Online ? s.Reading.Percent : s.LastKnownPercent) ?? 0;
+
+    private double ShownPercent(DeviceSlot s) => _shown.TryGetValue(s.Id, out var v) ? v : TargetOf(s);
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible || !Anim.Enabled)
+            return;
+        double target = TargetOpacity;
+        _fade?.Dispose();
+        _fade = Anim.Run(220, t => { if (!IsDisposed) Opacity = target * t; });
+        AnimateBars(fromZero: true);
+    }
+
+    /// <summary>Paski / wypełnienie sylwetek płynnie dochodzą do aktualnego poziomu.</summary>
+    private void AnimateBars(bool fromZero)
+    {
+        var from = _slots.ToDictionary(s => s.Id, s => fromZero ? 0 : ShownPercent(s));
+        var to = _slots.ToDictionary(s => s.Id, TargetOf);
+        if (!fromZero && from.All(kv => Math.Abs(kv.Value - to[kv.Key]) < 0.5))
+            return;
+        _bars?.Dispose();
+        _bars = Anim.Run(500, t =>
+        {
+            foreach (var (id, a) in from)
+                _shown[id] = a + (to[id] - a) * t;
+            Invalidate();
+        });
+    }
+
     public void DataChanged()
     {
         _slots = _getSlots();
+        if (Visible)
+            AnimateBars(fromZero: false);
         ApplySize();
         Invalidate();
     }
@@ -362,10 +401,11 @@ public sealed class WidgetForm : Form
             // Pasek
             float barY = row.Bottom - 13 * s, barH = 4 * s, barW = right - textX;
             FluentMenu.FillRounded(g, _p.Track, new RectangleF(textX, barY, barW, barH), barH / 2);
-            if (pct is int lv && lv > 0)
+            double shownPct = ShownPercent(slot);
+            if (pct is int lv && lv > 0 && shownPct > 0.01)
             {
                 var c = online ? _p.Level(lv, reading.Charging) : _p.Disabled;
-                FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, barW * lv / 100f), barH), barH / 2);
+                FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, (float)(barW * shownPct / 100)), barH), barH / 2);
             }
 
             y += 62 * s;
@@ -386,7 +426,7 @@ public sealed class WidgetForm : Form
             float icon = MinIcon * s;
             var fill = !online ? _p.Disabled : _p.Level(pct ?? 0, r.Charging);
             var outline = !online ? _p.Disabled : !r.Charging && pct <= 15 ? _p.Danger : _p.Text;
-            TrayIconRenderer.DrawSilhouette(g, slot.Kind, pct ?? 0, fill, outline,
+            TrayIconRenderer.DrawSilhouette(g, slot.Kind, (int)Math.Round(ShownPercent(slot)), fill, outline,
                 Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(x, (h - icon) / 2, icon, icon));
             x += icon + MinGap * s;
 

@@ -136,7 +136,11 @@ public sealed class FluentMenuRenderer(Func<MenuPalette> palette) : ToolStripRen
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
         };
-        e.Graphics.DrawLines(pen, [new PointF(cx - d / 2, cy - d), new PointF(cx + d / 2, cy), new PointF(cx - d / 2, cy + d)]);
+        // podmenu wysuwane w lewo → strzałka „<”
+        bool left = e.Item is ToolStripDropDownItem { DropDownDirection: ToolStripDropDownDirection.Left
+            or ToolStripDropDownDirection.AboveLeft or ToolStripDropDownDirection.BelowLeft };
+        float k = left ? -1 : 1;
+        e.Graphics.DrawLines(pen, [new PointF(cx - k * d / 2, cy - d), new PointF(cx + k * d / 2, cy), new PointF(cx - k * d / 2, cy + d)]);
     }
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
@@ -186,11 +190,24 @@ public sealed class ToggleMenuItem : ToolStripMenuItem
         get => Checked;
         set
         {
+            bool changed = Checked != value;
             Checked = value;
             AccessibleDescription = value ? L.On : L.OffSwitch;
-            Invalidate();
+            double from = _pos, to = value ? 1 : 0;
+            _anim?.Dispose();
+            if (changed && Owner is { Visible: true })
+                _anim = Anim.Run(160, t => { _pos = from + (to - from) * t; Invalidate(); });   // gałka przesuwa się płynnie
+            else
+            {
+                _pos = to;
+                Invalidate();
+            }
         }
     }
+
+    /// <summary>Położenie gałki 0 (wył.) … 1 (wł.) – animowane.</summary>
+    private double _pos;
+    private IDisposable? _anim;
 
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
@@ -204,22 +221,24 @@ public sealed class ToggleMenuItem : ToolStripMenuItem
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var track = new RectangleF(x, y, w, h);
-        float knob = On ? 10 * s : 8 * s;
-        if (On)
+        double t = _pos;
+        var offColor = Enabled ? p.Secondary : Color.FromArgb(110, p.Disabled);
+        var onColor = Enabled ? p.Accent : p.Disabled;
+        // tło: kontur (wył.) płynnie zalewa się kolorem (wł.)
+        if (t > 0)
+            FluentMenu.FillRounded(g, Color.FromArgb((int)(255 * t), onColor), track, h / 2);
+        if (t < 1)
         {
-            FluentMenu.FillRounded(g, Enabled ? p.Accent : p.Disabled, track, h / 2);
-            using var kb = new SolidBrush(p.Light ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A));
-            g.FillEllipse(kb, x + w - h / 2 - knob / 2, y + (h - knob) / 2, knob, knob);
-        }
-        else
-        {
-            var c = Enabled ? p.Secondary : Color.FromArgb(110, p.Disabled);
-            using var pen = new Pen(c, Math.Max(1f, s));
+            using var pen = new Pen(Color.FromArgb((int)(255 * (1 - t)), offColor), Math.Max(1f, s));
             using var path = FluentMenu.RoundedPath(new RectangleF(x + 0.5f, y + 0.5f, w - 1, h - 1), (h - 1) / 2);
             g.DrawPath(pen, path);
-            using var kb = new SolidBrush(c);
-            g.FillEllipse(kb, x + h / 2 - knob / 2, y + (h - knob) / 2, knob, knob);
         }
+        // gałka: przesuwa się, lekko rośnie i zmienia kolor
+        float knob = (float)(8 + 2 * t) * s;
+        float cx = (float)(x + h / 2 + (w - h) * t);
+        var knobOn = p.Light ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A);
+        using (var kb = new SolidBrush(Anim.Blend(offColor, knobOn, t)))
+            g.FillEllipse(kb, cx - knob / 2, y + (h - knob) / 2, knob, knob);
     }
 }
 
@@ -355,8 +374,29 @@ public sealed class DeviceCardItem : ToolStripMenuItem
 
     public override Size GetPreferredSize(Size constrainingSize) => new(base.GetPreferredSize(constrainingSize).Width, (int)(62 * S));
 
+    /// <summary>Wyświetlany poziom paska (animowany do rzeczywistego).</summary>
+    private double _shown;
+    private IDisposable? _barAnim;
+
+    /// <summary>Pasek rośnie od zera do poziomu baterii – przy każdym otwarciu menu.</summary>
+    public void AnimateIn()
+    {
+        int target = (_slot.Online ? _slot.Reading.Percent : _slot.LastKnownPercent) ?? 0;
+        _barAnim?.Dispose();
+        _barAnim = Anim.Run(450, t => { _shown = target * t; Invalidate(); });
+    }
+
     public void Refresh()
     {
+        int target = (_slot.Online ? _slot.Reading.Percent : _slot.LastKnownPercent) ?? 0;
+        if (Math.Abs(_shown - target) > 0.5 && Owner is { Visible: true })
+        {
+            double from = _shown;
+            _barAnim?.Dispose();
+            _barAnim = Anim.Run(450, t => { _shown = from + (target - from) * t; Invalidate(); });
+        }
+        else if (Owner is not { Visible: true })
+            _shown = target;
         ToolTipText = L.ClickToRefresh;
         AccessibleName = $"{_slot.KindLabel}: {_slot.Name}, {_slot.StatusText}";
         Invalidate();
@@ -418,10 +458,10 @@ public sealed class DeviceCardItem : ToolStripMenuItem
         // Pasek
         float barY = card.Bottom - 11 * s, barH = 4 * s, barW = right - textX;
         FluentMenu.FillRounded(g, p.Track, new RectangleF(textX, barY, barW, barH), barH / 2);
-        if (pct is int lv && lv > 0)
+        if (pct is int lv && lv > 0 && _shown > 0.001)
         {
             var c = online ? p.Level(lv, reading.Charging) : p.Disabled;
-            FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, barW * lv / 100f), barH), barH / 2);
+            FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, (float)(barW * _shown / 100)), barH), barH / 2);
         }
     }
 
