@@ -152,10 +152,10 @@ public static class L
 
     // Aktualizacje
     public static string CheckUpdates => T("Sprawdzaj aktualizacje", "Check for updates");
-    public static string UpdateAvailable(string v) => T($"Dostępna wersja {v} – kliknij, aby zaktualizować", $"Version {v} available – click to update");
+    public static string UpdateAvailable(string v) => T($"Zaktualizuj do wersji {v}", $"Update to version {v}");
     public static string UpdateDownloading(int p) => T($"Pobieranie aktualizacji… {p}%", $"Downloading update… {p}%");
     public static string UpdateInstalling => T("Instalowanie aktualizacji…", "Installing update…");
-    public static string UpdateFailed => T("Aktualizacja nie powiodła się – kliknij, aby spróbować ponownie", "Update failed – click to try again");
+    public static string UpdateFailed => T("Nie udało się – kliknij, aby ponowić", "Update failed – click to retry");
 
     // Powiadomienia
     public static string Notifications => T("Powiadomienia", "Notifications");
