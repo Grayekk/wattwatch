@@ -54,12 +54,77 @@ public sealed class WidgetForm : Form
         MouseDown += OnDrag;
         // Monitor odłączony / zmiana rozdzielczości: wracamy na zapisane miejsce (albo bezpieczne, jeśli go nie ma).
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+
+        // „Zawsze na wierzchu” potrafi zniknąć po starcie systemu, uśpieniu, odblokowaniu albo restarcie
+        // paska zadań – Windows zdejmuje flagę z okna, a WinForms dalej „myśli”, że jest ustawiona
+        // (dlatego pomagało dopiero wyłączenie i włączenie opcji). Sprawdzamy więc u Windows i przywracamy.
+        _topMostGuard.Tick += (_, _) => EnsureTopMost(onlyIfLost: true);
+        _topMostGuard.Start();
+        Shown += (_, _) => ReassertSoon();
     }
+
+    private readonly System.Windows.Forms.Timer _topMostGuard = new() { Interval = 3000 };
+    private static readonly int TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
         if (IsHandleCreated && !IsDisposed)
-            BeginInvoke(() => { ApplySize(); PlaceInitially(); });
+            BeginInvoke(() => { ApplySize(); PlaceInitially(); ReassertSoon(); });
+    }
+
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume && IsHandleCreated && !IsDisposed)
+            BeginInvoke(ReassertSoon);
+    }
+
+    private void OnSessionSwitch(object? sender, Microsoft.Win32.SessionSwitchEventArgs e)
+    {
+        if (e.Reason is Microsoft.Win32.SessionSwitchReason.SessionUnlock or Microsoft.Win32.SessionSwitchReason.SessionLogon
+            && IsHandleCreated && !IsDisposed)
+            BeginInvoke(ReassertSoon);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == TaskbarCreated) // restart Explorera / paska zadań
+            ReassertSoon();
+    }
+
+    /// <summary>Po zdarzeniu systemowym okna jeszcze „się układają” – przywracamy od razu i jeszcze kilka razy.</summary>
+    private void ReassertSoon()
+    {
+        EnsureTopMost(onlyIfLost: false);
+        foreach (int delay in new[] { 1000, 4000, 10000 })
+        {
+            var t = new System.Windows.Forms.Timer { Interval = delay };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                t.Dispose();
+                EnsureTopMost(onlyIfLost: false);
+            };
+            t.Start();
+        }
+    }
+
+    /// <summary>
+    /// Ustawia okno nad innymi bezpośrednio przez Windows (SetWindowPos z HWND_TOPMOST) – niezależnie
+    /// od tego, co pamięta WinForms. <paramref name="onlyIfLost"/>: tylko gdy Windows zdjął flagę.
+    /// </summary>
+    public void EnsureTopMost(bool onlyIfLost)
+    {
+        if (!_settings.WidgetTopMost || !Visible || !IsHandleCreated || IsDisposed)
+            return;
+        bool isTopMost = (GetWindowLong(Handle, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        if (onlyIfLost && isTopMost)
+            return;
+        if (!isTopMost)
+            Log.Write("Widget: Windows zdjął „zawsze na wierzchu” – przywrócono");
+        SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 
     protected override CreateParams CreateParams
@@ -108,6 +173,7 @@ public sealed class WidgetForm : Form
     public void ApplySettings()
     {
         TopMost = _settings.WidgetTopMost;
+        EnsureTopMost(onlyIfLost: false);
         Cursor = _settings.WidgetLocked ? Cursors.Default : Cursors.SizeAll;
         Opacity = 1.0 - Math.Clamp(_settings.WidgetTransparency, 0, 90) / 100.0;
         ApplySize();
@@ -344,6 +410,9 @@ public sealed class WidgetForm : Form
         if (disposing)
         {
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+            _topMostGuard.Dispose();
             _fonts?.Dispose();
         }
         base.Dispose(disposing);
@@ -357,4 +426,17 @@ public sealed class WidgetForm : Form
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+    private const int GWL_EXSTYLE = -20, WS_EX_TOPMOST = 0x8;
+    private static readonly IntPtr HWND_TOPMOST = new(-1);
+    private const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200;
+
+    [DllImport("user32.dll")]
+    private static extern int GetWindowLong(IntPtr hWnd, int index);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int RegisterWindowMessage(string message);
 }

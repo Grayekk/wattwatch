@@ -79,7 +79,7 @@ public sealed class FluentMenuRenderer(Func<MenuPalette> palette) : ToolStripRen
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        if (e.Item is DeviceCardItem or HeaderItem)
+        if (e.Item is DeviceCardItem or HeaderItem or UpdateBannerItem)
             return;
         if (!e.Item.Selected || !e.Item.Enabled)
             return;
@@ -276,6 +276,57 @@ public sealed class HeaderItem : ToolStripMenuItem
         var rs = TextRenderer.MeasureText(g, RightText, small, Size.Empty, TextFormatFlags.NoPadding);
         int rx = (int)Math.Round(MenuGrid.Right(this, MenuGrid.Content)) - rs.Width;
         TextRenderer.DrawText(g, RightText, small, new Rectangle(rx, 0, rs.Width + 2, Height), p.Secondary, flags);
+    }
+}
+
+/// <summary>Baner „dostępna nowa wersja” na górze menu – zielona karta, pokazuje też postęp pobierania.</summary>
+public sealed class UpdateBannerItem : ToolStripMenuItem
+{
+    private readonly Func<MenuPalette> _palette;
+
+    public UpdateBannerItem(Func<MenuPalette> palette) : base("")
+    {
+        _palette = palette;
+        AccessibleRole = AccessibleRole.PushButton;
+    }
+
+    /// <summary>0–100 podczas pobierania, null – bez paska postępu.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int? Progress { get; set; }
+
+    private float S => (Owner?.DeviceDpi ?? 96) / 96f;
+
+    public override Size GetPreferredSize(Size constrainingSize) =>
+        new(base.GetPreferredSize(constrainingSize).Width, (int)(44 * S));
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = _palette();
+        float s = S;
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        float l = MenuGrid.X(this, MenuGrid.Edge), r = MenuGrid.Right(this, MenuGrid.Edge);
+        var card = new RectangleF(l, 3 * s, r - l, Height - 6 * s);
+        var fill = Selected && Enabled ? ControlPaint.Light(p.Accent, 0.15f) : p.Accent;
+        FluentMenu.FillRounded(g, fill, card, 6 * s);
+        if (Progress is int pr)
+        {
+            using var shade = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
+            using var clip = FluentMenu.RoundedPath(card, 6 * s);
+            var old = g.Clip;
+            g.SetClip(clip, CombineMode.Intersect);
+            g.FillRectangle(shade, card.X + card.Width * pr / 100f, card.Y, card.Width, card.Height);
+            g.Clip = old;
+        }
+        var ink = Color.FromArgb(0x10, 0x10, 0x10);
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
+        using var glyph = new Font(Glyphs.Family, 15f * s, GraphicsUnit.Pixel);
+        using var font = new Font(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        int gx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Content));
+        TextRenderer.DrawText(g, "", glyph, new Rectangle(gx, (int)card.Y, (int)(20 * s), (int)card.Height), ink, flags);
+        int tx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Text));
+        TextRenderer.DrawText(g, Text, font, new Rectangle(tx, (int)card.Y, (int)(card.Right - tx - 10 * s), (int)card.Height), ink, flags);
     }
 }
 

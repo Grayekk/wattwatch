@@ -30,6 +30,13 @@ public sealed class TrayApp : ApplicationContext
     private WidgetForm? _widget;
     private ToolStripItem? _lastClicked;
     private DeviceWatcher? _watcher;
+
+    // ── aktualizacje ──
+    private readonly System.Windows.Forms.Timer _updateTimer = new();
+    private UpdateBannerItem _banner = null!;
+    private ToggleMenuItem _updatesItem = null!;
+    private Updater.Release? _available;
+    private bool _installing;
     private readonly System.Windows.Forms.Timer _quickTimer = new();
     private long _absentSince;
 
@@ -44,7 +51,8 @@ public sealed class TrayApp : ApplicationContext
     private readonly List<Action> _texts = new();
     private readonly List<(ToolStripMenuItem Item, string Glyph)> _glyphItems = new();
 
-    public TrayApp()
+    /// <param name="updateNow">„WattWatch.exe --update”: sprawdź i od razu zainstaluj nową wersję.</param>
+    public TrayApp(bool updateNow = false)
     {
         _sources = [_logitech, new RazerSource(), new RazerHeadsetSource(), new HyperXSource(), new XInputSource(), new BluetoothSource()];
         L.Set(_settings.Language);
@@ -77,6 +85,17 @@ public sealed class TrayApp : ApplicationContext
         _watcher = new DeviceWatcher(() => PollAsync(force: true));
         _quickTimer.Tick += (_, _) => QuickCheck();
 
+        _updateTimer.Interval = 20_000;
+        _updateTimer.Tick += (_, _) =>
+        {
+            _updateTimer.Interval = 6 * 3600_000;
+            _ = CheckForUpdatesAsync();
+        };
+        if (_settings.CheckUpdates)
+            _updateTimer.Start();
+        if (updateNow)
+            _ = UpdateNowAsync();
+
     }
 
     // ───────────────────────────── Menu ─────────────────────────────
@@ -91,6 +110,8 @@ public sealed class TrayApp : ApplicationContext
 
         _header = new HeaderItem(() => _palette);
         Bind(_header, () => L.AppName);
+        _banner = Roomy(new UpdateBannerItem(() => _palette));
+        _banner.Click += (_, _) => _ = InstallUpdateAsync();
 
         var refresh = _refreshItem = GlyphItem(() => L.RefreshNow, Glyphs.Refresh, (_, _) => PollAsync(force: true));
 
@@ -227,6 +248,18 @@ public sealed class TrayApp : ApplicationContext
             Bind(item, () => L.ChargedAt(t));
             _notifyMenu.DropDownItems.Add(item);
         }
+        _updatesItem = Toggle(() => L.CheckUpdates, Glyphs.Refresh, (_, _) =>
+        {
+            _settings.CheckUpdates = !_settings.CheckUpdates;
+            if (_settings.CheckUpdates)
+                _ = CheckForUpdatesAsync();
+            else
+            {
+                _updateTimer.Stop();
+                ShowBanner(null);
+            }
+            SaveAndRefreshMenu();
+        });
         _autostartItem = Toggle(() => L.StartWithWindows, Glyphs.Power, (_, _) =>
         {
             try { Autostart.Set(!Autostart.IsEnabled); }
@@ -267,6 +300,7 @@ public sealed class TrayApp : ApplicationContext
             _intervalMenu,
             _notifyMenu,
             _autostartItem,
+            _updatesItem,
             _languageMenu,
             new ToolStripSeparator(),
             GlyphItem(() => L.OpenDataFolder, Glyphs.Folder, (_, _) => OpenUrl(AppPaths.DataDir)),
@@ -300,7 +334,7 @@ public sealed class TrayApp : ApplicationContext
 
     private ToolStripItem? _refreshItem;
 
-    private bool KeepOpen(ToolStripItem? i) => i is ToggleMenuItem or RadioMenuItem or DeviceCardItem || (i is not null && i == _refreshItem);
+    private bool KeepOpen(ToolStripItem? i) => i is ToggleMenuItem or RadioMenuItem or DeviceCardItem or UpdateBannerItem || (i is not null && i == _refreshItem);
 
     private void Clicked(ToolStripItemClickedEventArgs e)
     {
@@ -441,8 +475,9 @@ public sealed class TrayApp : ApplicationContext
             foreach (var slot in visible)
                 _cardItems.Add(new DeviceCardItem(slot, () => _palette, (_, _) => PollAsync(force: true)));
         }
+        int start = (_banner.Owner == _menu ? _menu.Items.IndexOf(_banner) : _menu.Items.IndexOf(_header)) + 1;
         for (int i = 0; i < _cardItems.Count; i++)
-            _menu.Items.Insert(1 + i, _cardItems[i]);
+            _menu.Items.Insert(start + i, _cardItems[i]);
         foreach (var card in _cardItems.OfType<DeviceCardItem>())
             card.Refresh();
         _menu.ResumeLayout();
@@ -615,6 +650,73 @@ public sealed class TrayApp : ApplicationContext
         _settings.Save();
     }
 
+    // ───────────── Aktualizacje ─────────────
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (!_settings.CheckUpdates || _installing)
+            return;
+        var release = await Updater.CheckAsync();
+        if (release is not null && (_available is null || release.Version > _available.Version))
+            Log.Write($"Aktualizacje: dostępna wersja {release.Version} (teraz {Updater.CurrentVersion})");
+        if (!_installing)
+            ShowBanner(release);
+        if (_settings.CheckUpdates && !_updateTimer.Enabled)
+            _updateTimer.Start();
+    }
+
+    /// <summary>Baner na górze menu (pod nagłówkiem) – albo jego usunięcie, gdy nie ma aktualizacji.</summary>
+    private void ShowBanner(Updater.Release? release, string? text = null, int? progress = null)
+    {
+        _available = release;
+        if (release is null)
+        {
+            if (_banner.Owner == _menu)
+                _menu.Items.Remove(_banner);
+            return;
+        }
+        _banner.Text = text ?? L.UpdateAvailable(release.Version.ToString());
+        _banner.Progress = progress;
+        _banner.Enabled = !_installing;
+        if (_banner.Owner != _menu)
+            _menu.Items.Insert(_menu.Items.IndexOf(_header) + 1, _banner);
+        _banner.Invalidate();
+    }
+
+    private async Task UpdateNowAsync()
+    {
+        var release = await Updater.CheckAsync();
+        if (release is null)
+        {
+            Log.Write($"--update: brak nowszej wersji niż {Updater.CurrentVersion}");
+            return;
+        }
+        ShowBanner(release);
+        await InstallUpdateAsync();
+    }
+
+    private async Task InstallUpdateAsync()
+    {
+        if (_available is not { } release || _installing)
+            return;
+        _installing = true;
+        ShowBanner(release, L.UpdateDownloading(0), 0);
+        try
+        {
+            var progress = new Progress<int>(pct => ShowBanner(release, L.UpdateDownloading(pct), pct));
+            await Task.Run(() => Updater.InstallAsync(release, progress));
+            ShowBanner(release, L.UpdateInstalling, 100);
+            _settings.Save();
+            ExitThread(); // nowa wersja już startuje i czeka na zamknięcie tej
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"Aktualizacja nie powiodła się: {ex.Message}");
+            _installing = false;
+            ShowBanner(release, L.UpdateFailed);
+        }
+    }
+
     private void ForgetOffline()
     {
         foreach (var slot in _slots.Values.Where(s => !s.Online).ToList())
@@ -643,6 +745,8 @@ public sealed class TrayApp : ApplicationContext
     {
         foreach (var apply in _texts)
             apply();
+        if (_available is not null && !_installing)
+            ShowBanner(_available);
         _cardsKey = "";
         RebuildCards();
         _menu.PerformLayout();
@@ -751,6 +855,7 @@ public sealed class TrayApp : ApplicationContext
         foreach (var item in _notifyMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = item.Tag is string tag && (tag == $"low:{_settings.LowBatteryThreshold}" || tag == $"full:{_settings.ChargedTarget}");
         _autostartItem.On = Autostart.IsEnabled;
+        _updatesItem.On = _settings.CheckUpdates;
         _lockItem.On = _settings.WidgetLocked;
         foreach (var item in _languageMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (AppLanguage)item.Tag! == _settings.Language;
@@ -1154,6 +1259,7 @@ public sealed class TrayApp : ApplicationContext
         SystemEvents.SessionEnding -= OnSessionEnding;
         _timer.Stop();
         _quickTimer.Stop();
+        _updateTimer.Stop();
         _watcher?.Dispose();
         _settings.Save();
         foreach (var icon in _icons.Values.Append(_appIcon).OfType<NotifyIcon>())

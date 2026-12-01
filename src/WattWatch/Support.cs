@@ -112,6 +112,9 @@ public sealed class Settings
 
     /// <summary>Powiadomienie, gdy urządzenie na ładowarce dojdzie do <see cref="ChargedTarget"/>.</summary>
     public bool ChargedNotifications { get; set; } = true;
+
+    /// <summary>Sprawdzanie nowych wersji na GitHubie (jedyne połączenie z internetem).</summary>
+    public bool CheckUpdates { get; set; } = true;
     public int ChargedTarget { get; set; } = 100;
     public static readonly int[] ChargedTargetOptions = [80, 90, 100];
     public bool FirstRunHintShown { get; set; }

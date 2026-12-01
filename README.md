@@ -30,7 +30,7 @@
 oraz w małym widgecie na pulpicie: **myszy i klawiatury Logitech i Razer, słuchawki Razer i Logitech G,
 słuchawki HyperX Cloud III S, pady Xbox oraz wszystko na Bluetooth**, czego baterię zna Windows (np. słuchawki douszne).
 Urządzenia **wykrywają się same** – widzisz to, co masz włączone. Działa **bez G HUB i Synapse**,
-nie łączy się z internetem i zajmuje ~15 MB pamięci.
+nie wysyła żadnych danych i zajmuje ~15 MB pamięci. Nowe wersje instaluje **jednym kliknięciem** (baner w menu).
 
 ### ✨ Funkcje
 
@@ -119,7 +119,10 @@ Mysz na kablu jest rozpoznawana jako to samo urządzenie co przez odbiornik.
 
 ### 🔒 Prywatność
 
-WattWatch **nie wysyła żadnych danych** – nie ma telemetrii ani połączeń sieciowych. Zapisuje tylko na Twoim komputerze:
+WattWatch **nie wysyła żadnych danych** – nie ma telemetrii ani kont. Jedyne połączenie z internetem to
+**sprawdzanie aktualizacji**: co kilka godzin zwykłe zapytanie do GitHuba o najnowsze wydanie (`api.github.com`),
+a po kliknięciu banera – pobranie nowej wersji z GitHuba, sprawdzenie jej sumy SHA-256 i podmiana pliku.
+Wyłączysz to w menu: **Sprawdzaj aktualizacje**. Zapisuje tylko na Twoim komputerze:
 
 | Co | Gdzie |
 |---|---|
@@ -152,7 +155,8 @@ Nowe urządzenie = klasa implementująca `IBatteryProvider` + dopisanie jej w `T
 **WattWatch** shows the battery level of your wireless gear in the Windows taskbar – right next to the clock – and in a
 small desktop widget: **Logitech and Razer mice and keyboards, Razer, Logitech G and HyperX Cloud III S headsets, Xbox controllers and any
 Bluetooth device** whose battery Windows knows (e.g. earbuds). Devices are **detected automatically** – you see what's
-switched on. Works **without G HUB or Synapse**, never goes online, ~15 MB of memory.
+switched on. Works **without G HUB or Synapse**, sends no data, ~15 MB of memory. New versions install **in one click**
+(banner in the menu).
 
 ### ✨ Features
 
@@ -233,7 +237,10 @@ tested on real hardware. Got one? Let us know in Issues.
 
 ### 🔒 Privacy
 
-WattWatch **sends no data anywhere** – no telemetry, no network access. It only writes to your own PC:
+WattWatch **sends no data anywhere** – no telemetry, no accounts. Its only network access is the **update check**: every
+few hours a plain request to GitHub for the latest release (`api.github.com`), and – when you click the banner – downloading
+the new version from GitHub, verifying its SHA-256 and swapping the file. Turn it off in the menu: **Check for updates**.
+It only writes to your own PC:
 `%APPDATA%\WattWatch\` (settings, widget position, log) and – only if you enable it – the
 `HKCU\…\CurrentVersion\Run` autostart entry.
 

@@ -150,6 +150,13 @@ public static class L
         return En ? $"about {d} days left" : $"ok. {d} {(d == 1 ? "dzień" : "dni")}";
     }
 
+    // Aktualizacje
+    public static string CheckUpdates => T("Sprawdzaj aktualizacje", "Check for updates");
+    public static string UpdateAvailable(string v) => T($"Dostępna wersja {v} – kliknij, aby zaktualizować", $"Version {v} available – click to update");
+    public static string UpdateDownloading(int p) => T($"Pobieranie aktualizacji… {p}%", $"Downloading update… {p}%");
+    public static string UpdateInstalling => T("Instalowanie aktualizacji…", "Installing update…");
+    public static string UpdateFailed => T("Aktualizacja nie powiodła się – kliknij, aby spróbować ponownie", "Update failed – click to try again");
+
     // Powiadomienia
     public static string Notifications => T("Powiadomienia", "Notifications");
     public static string NotifyLow => T("Niski poziom baterii", "Low battery");
