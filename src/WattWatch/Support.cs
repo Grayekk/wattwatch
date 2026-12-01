@@ -106,6 +106,9 @@ public sealed class Settings
 
     /// <summary>Zablokowane położenie – widgetu nie da się przeciągnąć.</summary>
     public bool WidgetLocked { get; set; }
+
+    /// <summary>Widget znika pod kursorem i przepuszcza kliknięcia do okna pod spodem (Ctrl – pokaż).</summary>
+    public bool WidgetHideOnHover { get; set; }
     public bool LowBatteryNotifications { get; set; } = true;
     public int LowBatteryThreshold { get; set; } = 15;
     public static readonly int[] LowThresholdOptions = [10, 15, 20, 25, 30];

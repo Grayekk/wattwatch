@@ -61,6 +61,7 @@ public sealed class WidgetForm : Form
         // paska zadań – Windows zdejmuje flagę z okna, a WinForms dalej „myśli”, że jest ustawiona
         // (dlatego pomagało dopiero wyłączenie i włączenie opcji). Sprawdzamy więc u Windows i przywracamy.
         _topMostGuard.Tick += (_, _) => EnsureTopMost(onlyIfLost: true);
+        _hoverTimer.Tick += (_, _) => HoverTick();
         _topMostGuard.Start();
         Shown += (_, _) => ReassertSoon();
     }
@@ -133,6 +134,8 @@ public sealed class WidgetForm : Form
         {
             var cp = base.CreateParams;
             cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW – brak w Alt+Tab
+            if (_ghost)
+                cp.ExStyle |= 0x20 | 0x80000; // WS_EX_TRANSPARENT + WS_EX_LAYERED – kliknięcia przechodzą do okna pod spodem
             return cp;
         }
     }
@@ -175,9 +178,44 @@ public sealed class WidgetForm : Form
         TopMost = _settings.WidgetTopMost;
         EnsureTopMost(onlyIfLost: false);
         Cursor = _settings.WidgetLocked ? Cursors.Default : Cursors.SizeAll;
-        Opacity = TargetOpacity;
+        if (!_settings.WidgetHideOnHover && _ghost)
+            SetGhost(false);
+        if (_settings.WidgetHideOnHover) _hoverTimer.Start(); else _hoverTimer.Stop();
+        _ghostAnim?.Dispose();
+        Opacity = _ghost ? 0 : TargetOpacity;
         ApplySize();
         Invalidate();
+    }
+
+    // ── „Chowaj po najechaniu”: widget znika pod kursorem i przepuszcza kliknięcia ──
+    private bool _ghost;
+    private IDisposable? _ghostAnim;
+    private readonly System.Windows.Forms.Timer _hoverTimer = new() { Interval = 40 };
+
+    /// <summary>
+    /// Okno przepuszczające mysz nie dostaje zdarzeń myszy – dlatego położenie kursora sprawdzamy sami.
+    /// Ctrl wstrzymuje chowanie (żeby przesunąć widget albo otworzyć jego menu prawym przyciskiem).
+    /// </summary>
+    private void HoverTick()
+    {
+        if (!_settings.WidgetHideOnHover || !Visible || IsDisposed)
+            return;
+        bool over = Bounds.Contains(Cursor.Position);
+        bool ctrl = (ModifierKeys & Keys.Control) != 0;
+        bool hide = over && !ctrl;
+        if (hide != _ghost)
+            SetGhost(hide);
+    }
+
+    private void SetGhost(bool on)
+    {
+        _ghost = on;
+        UpdateStyles(); // dodaje / zdejmuje „przezroczystość dla myszy”
+        double from = Opacity, to = on ? 0 : TargetOpacity;
+        _ghostAnim?.Dispose();
+        _ghostAnim = Anim.Run(on ? 110 : 180, t => { if (!IsDisposed) Opacity = from + (to - from) * t; });
+        if (!on)
+            EnsureTopMost(onlyIfLost: true);
     }
 
     /// <summary>Nowe odczyty – w trybie minimalnym szerokość zależy od tekstu.</summary>
@@ -194,7 +232,7 @@ public sealed class WidgetForm : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
-        if (!Visible || !Anim.Enabled)
+        if (!Visible || !Anim.Enabled || _ghost)
             return;
         double target = TargetOpacity;
         _fade?.Dispose();
@@ -453,6 +491,7 @@ public sealed class WidgetForm : Form
             Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
             Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             _topMostGuard.Dispose();
+            _hoverTimer.Dispose();
             _fonts?.Dispose();
         }
         base.Dispose(disposing);

@@ -56,7 +56,8 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 
 - przezroczystość 0–50%, opcjonalnie zawsze na wierzchu,
 - **zapamiętuje położenie** – stoi dokładnie tam, gdzie go postawisz (także na pasku drugiego monitora),
-- **blokada położenia**, żeby go przypadkiem nie przesunąć.
+- **blokada położenia**, żeby go przypadkiem nie przesunąć,
+- **chowanie po najechaniu** – widget znika pod kursorem i przepuszcza kliknięcia do okna pod spodem (z **Ctrl** zostaje, żeby go przesunąć).
 
 **Do tego:**
 - **Urządzenia** w menu: dla każdego wykrytego urządzenia „Pokazuj” i wybór ikony; „Ukrywaj wyłączone urządzenia”,
@@ -177,7 +178,8 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 **Desktop widget** – full or minimal (see screenshots above):
 - 0–50% transparency, optional always-on-top,
 - **remembers its position** – stays exactly where you put it (even on a second monitor's taskbar),
-- **position lock** so you don't move it by accident.
+- **position lock** so you don't move it by accident,
+- **hide on hover** – the widget disappears under the cursor and lets clicks through to the window below (hold **Ctrl** to keep it, e.g. to move it).
 
 **Also:**
 - **Devices** menu: “Show” and icon choice for every detected device; “Hide devices that are off”,

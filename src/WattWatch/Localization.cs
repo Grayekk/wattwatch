@@ -90,6 +90,7 @@ public static class L
         : T($"Przezroczystość {t}%", $"Transparency {t}%");
     public static string AlwaysOnTop => T("Zawsze na wierzchu", "Always on top");
     public static string LockPosition => T("Zablokuj położenie", "Lock position");
+    public static string HideOnHover => T("Chowaj po najechaniu (Ctrl – pokaż)", "Hide on hover (hold Ctrl to show)");
     public static string ResetPosition => T("Przywróć domyślne położenie", "Reset position");
     public static string TrayIcons => T("Ikony na pasku zadań", "Taskbar icons");
     public static string Devices => T("Urządzenia", "Devices");

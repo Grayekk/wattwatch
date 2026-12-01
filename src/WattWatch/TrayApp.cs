@@ -47,7 +47,7 @@ public sealed class TrayApp : ApplicationContext
     private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!, _devicesMenu = null!;
     private readonly List<ToolStripItem> _cardItems = new();
     private string _cardsKey = "";
-    private ToggleMenuItem _lockItem = null!;
+    private ToggleMenuItem _lockItem = null!, _hideOnHoverItem = null!;
     private readonly List<Action> _texts = new();
     private readonly List<(ToolStripMenuItem Item, string Glyph)> _glyphItems = new();
 
@@ -153,6 +153,12 @@ public sealed class TrayApp : ApplicationContext
             _widget?.ApplySettings();
             SaveAndRefreshMenu();
         });
+        _hideOnHoverItem = SubToggle(() => L.HideOnHover, (_, _) =>
+        {
+            _settings.WidgetHideOnHover = !_settings.WidgetHideOnHover;
+            _widget?.ApplySettings();
+            SaveAndRefreshMenu();
+        });
         var resetPos = Roomy(new ToolStripMenuItem("", null, (_, _) =>
         {
             if (_widget is not { Visible: true })
@@ -160,7 +166,7 @@ public sealed class TrayApp : ApplicationContext
             _widget!.ResetPosition();
         }));
         Bind(resetPos, () => L.ResetPosition);
-        _widgetMenu.DropDownItems.AddRange([_topMostItem, _lockItem, new ToolStripSeparator(), resetPos]);
+        _widgetMenu.DropDownItems.AddRange([_topMostItem, _lockItem, _hideOnHoverItem, new ToolStripSeparator(), resetPos]);
 
         // Ikony na pasku: jedna zbiorcza albo osobne + styl (z podglądem)
         _styleMenu = GlyphItem(() => L.TrayIcons, Glyphs.Battery, null);
@@ -874,6 +880,7 @@ public sealed class TrayApp : ApplicationContext
         _autostartItem.On = Autostart.IsEnabled;
         _updatesItem.On = _settings.CheckUpdates;
         _lockItem.On = _settings.WidgetLocked;
+        _hideOnHoverItem.On = _settings.WidgetHideOnHover;
         foreach (var item in _languageMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (AppLanguage)item.Tag! == _settings.Language;
 
