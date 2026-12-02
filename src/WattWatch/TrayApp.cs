@@ -56,7 +56,7 @@ public sealed class TrayApp : ApplicationContext
     public TrayApp(bool updateNow = false)
     {
         Theme.Accent = _settings.Accent;
-        _sources = [_logitech, new RazerSource(), new RazerHeadsetSource(), new HyperXSource(), new XInputSource(), new BluetoothSource()];
+        _sources = [_logitech, new RazerSource(), new RazerHeadsetSource(), new HyperXSource(), new MchoseSource(), new XInputSource(), new BluetoothSource()];
         L.Set(_settings.Language);
         Autostart.RepairPath();
         _invoker.CreateControl();

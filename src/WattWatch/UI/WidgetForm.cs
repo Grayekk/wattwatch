@@ -342,7 +342,19 @@ public sealed class WidgetForm : Form
         }
         else
         {
-            size = new Size((int)(290 * S), (int)((8 + _slots.Count * 62) * S));
+            // szerokość dopasowana do najdłuższej nazwy (np. „Logitech G Pro X Superlight 2”), min. 290 px
+            float s = S;
+            EnsureFonts(s);
+            const TextFormatFlags mf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            float need = 290 * s;
+            foreach (var slot in _slots)
+            {
+                float name = TextRenderer.MeasureText(slot.Name, _fonts!.Name, Size.Empty, mf).Width;
+                float pct = TextRenderer.MeasureText(slot.PercentText, _fonts.Pct, Size.Empty, mf).Width
+                            + (Charging(slot) ? 18 * s : 0);
+                need = Math.Max(need, (10 + 34 + 10) * s + name + 10 * s + pct + 14 * s);
+            }
+            size = new Size((int)Math.Ceiling(Math.Min(need, 520 * s)), (int)((8 + _slots.Count * 62) * s));
         }
         if (ClientSize != size)
         {
