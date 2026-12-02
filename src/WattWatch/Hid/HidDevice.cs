@@ -13,7 +13,42 @@ public sealed record HidDeviceInfo(
     ushort Usage,
     int InputReportLength,
     int OutputReportLength,
-    int FeatureReportLength = 0);
+    int FeatureReportLength = 0)
+{
+    private const string BluetoothHidService = "{00001124-0000-1000-8000-00805f9b34fb}";
+
+    /// <summary>Połączenie przez Bluetooth (ścieżki BT mają „vid&amp;” i GUID usługi HID zamiast „vid_”).</summary>
+    public bool IsBluetooth => Path.Contains(BluetoothHidService, StringComparison.OrdinalIgnoreCase)
+                               || Path.Contains("vid&", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Numer interfejsu USB z „&amp;mi_XX” w ścieżce (urządzenie jednointerfejsowe = 0).</summary>
+    public int InterfaceNumber
+    {
+        get
+        {
+            int i = Path.IndexOf("&mi_", StringComparison.OrdinalIgnoreCase);
+            return i >= 0 && i + 6 <= Path.Length &&
+                   int.TryParse(Path.AsSpan(i + 4, 2), System.Globalization.NumberStyles.HexNumber, null, out int n) ? n : 0;
+        }
+    }
+
+    /// <summary>
+    /// Instancja urządzenia bez numeru kolekcji: „…#8&amp;1234abcd&amp;0&amp;0000#…” → „8&amp;1234abcd&amp;0”.
+    /// Wspólna dla wszystkich kolekcji jednego urządzenia, stała dopóki siedzi w tym samym porcie.
+    /// </summary>
+    public string Instance
+    {
+        get
+        {
+            var parts = Path.Split('#');
+            if (parts.Length < 3)
+                return Path.ToLowerInvariant();
+            string inst = parts[2].ToLowerInvariant();
+            int cut = inst.LastIndexOf('&');
+            return cut > 0 ? inst[..cut] : inst;
+        }
+    }
+}
 
 /// <summary>Minimalna obsługa HID przez Win32 (SetupAPI + hid.dll), bez zewnętrznych bibliotek.</summary>
 public sealed class HidDevice : IDisposable
@@ -45,6 +80,25 @@ public sealed class HidDevice : IDisposable
             ? System.Text.Encoding.Unicode.GetString(buf).TrimEnd('\0').Trim()
             : null;
     }
+
+    /// <summary>Numer seryjny zapisany w urządzeniu (pady przez Bluetooth: adres MAC).</summary>
+    public static string? GetSerialString(string path)
+    {
+        using var h = Native.CreateFile(path, 0, Native.FILE_SHARE_READ | Native.FILE_SHARE_WRITE,
+            IntPtr.Zero, Native.OPEN_EXISTING, 0, IntPtr.Zero);
+        if (h.IsInvalid)
+            return null;
+        var buf = new byte[256];
+        return Native.HidD_GetSerialNumberString(h, buf, buf.Length)
+            ? System.Text.Encoding.Unicode.GetString(buf).TrimEnd('\0').Trim()
+            : null;
+    }
+
+    /// <summary>
+    /// Raport wejściowy tak, jak go podaje hidapi: bez wiodącego zera, gdy urządzenie nie numeruje
+    /// raportów. Dzięki temu przesunięcia z dokumentacji (HeadsetControl, HaloBattery) pasują 1:1.
+    /// </summary>
+    public static byte[] Unprefixed(byte[] report) => report.Length > 1 && report[0] == 0 ? report[1..] : report;
 
     private static List<HidDeviceInfo> Enumerate(ushort? vendorId)
     {
@@ -300,6 +354,9 @@ public sealed class HidDevice : IDisposable
 
         [DllImport("hid.dll", SetLastError = true)]
         public static extern bool HidD_GetProductString(SafeFileHandle device, byte[] buffer, int length);
+
+        [DllImport("hid.dll", SetLastError = true)]
+        public static extern bool HidD_GetSerialNumberString(SafeFileHandle device, byte[] buffer, int length);
 
         [DllImport("hid.dll", SetLastError = true)]
         public static extern bool HidD_SetFeature(SafeFileHandle device, byte[] buffer, int length);

@@ -125,6 +125,7 @@ public sealed class DeviceSlot(string id, KnownDevice known)
     /// <summary>Pełny opis stanu – do dymka ikony i logu.</summary>
     public string StatusText => Reading.State switch
     {
+        DeviceState.Online when Reading.Percent is null && Reading.Note is { } note => note,
         DeviceState.Online => (Reading.Percent is null ? "" : (Reading.Approximate ? $"{L.Approx} " : "") + $"{Reading.Percent}%")
                               + (Reading.Charging ? (Reading.Percent is null ? L.Charging : $" ({L.Charging})") : "")
                               + (EstimateText is { } est ? $", {est}" : ""),
@@ -136,6 +137,7 @@ public sealed class DeviceSlot(string id, KnownDevice known)
     public string ShortStatus => Reading.State switch
     {
         DeviceState.Online when Reading.Charging => $"{KindLabel} · {L.Charging}",
+        DeviceState.Online when Reading.Percent is null && Reading.Note is { } note => $"{KindLabel} · {note}",
         DeviceState.Online when EstimateText is { } est => $"{KindLabel} · {est}",
         DeviceState.Online when Reading.Percent <= 15 => $"{KindLabel} · {L.LowLevel}",
         DeviceState.Online => KindLabel,

@@ -45,6 +45,11 @@ public sealed class XInputSource : IDeviceSource
                     continue;
                 reports.Add(new DeviceReport($"xinput:{i}", name, DeviceKind.Gamepad, reading));
             }
+            // 8BitDo Ultimate 2 na odbiorniku: EightBitDoSource podał już dokładny procent – nie pokazujemy
+            // tego samego pada drugi raz jako „Pad Xbox” (gdy wszystkie pady XInput to takie odbiorniki)
+            int covered = EightBitDoSource.XInputPadsCovered;
+            if (covered > 0 && reports.Count(r => r.Reading.State == DeviceState.Online) <= covered)
+                reports.Clear();
         }
         catch (DllNotFoundException)
         {

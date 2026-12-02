@@ -13,6 +13,11 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # Podpisywanie kodu (SignPath Foundation, darmowe dla open source) – działa dopiero po dodaniu
+      # sekretu SIGNPATH_API_TOKEN i zmiennej SIGNPATH_ORGANIZATION_ID w ustawieniach repozytorium.
+      # Bez nich wydanie powstaje jak dotąd, bez podpisu. Szczegóły: docs/SIGNING.md
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -27,12 +32,42 @@ jobs:
       - name: Publish (lite, wymaga .NET 10)
         run: dotnet publish src/WattWatch -c Release -r win-x64 -p:SelfContained=false -p:PublishSingleFile=true -p:DebugType=none -o out/fd
 
-      - name: Przygotuj pliki
+      - name: Pliki do podpisu
         shell: pwsh
         run: |
+          New-Item -ItemType Directory -Force unsigned | Out-Null
+          Copy-Item out/sc/WattWatch.exe unsigned/WattWatch.exe
+          Copy-Item out/fd/WattWatch.exe unsigned/WattWatch-lite.exe
+
+      - name: Artefakt bez podpisu
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: WattWatch-unsigned
+          path: unsigned/*
+
+      - name: Podpis (SignPath)
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: wattwatch
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: initial
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Paczki do wydania
+        shell: pwsh
+        run: |
+          $src = if (Test-Path signed/WattWatch.exe) { 'signed' } else { 'unsigned' }
+          Write-Host "Pliki z: $src"
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive out/sc/WattWatch.exe dist/WattWatch.zip
-          Copy-Item out/fd/WattWatch.exe dist/WattWatch-lite.exe
+          Compress-Archive "$src/WattWatch.exe" dist/WattWatch.zip
+          Copy-Item "$src/WattWatch-lite.exe" dist/WattWatch-lite.exe
 
       - uses: actions/upload-artifact@v4
         with:

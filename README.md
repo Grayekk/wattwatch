@@ -16,6 +16,7 @@
 </p>
 
 <p align="center">
+  🌐 <a href="https://grayekk.github.io/wattwatch/"><b>grayekk.github.io/wattwatch</b></a> &nbsp;·&nbsp;
   🇵🇱 <a href="#-polski"><b>Polski</b></a> &nbsp;·&nbsp; 🇬🇧 <a href="#-english"><b>English</b></a>
 </p>
 
@@ -27,17 +28,18 @@
   <tr>
     <td align="center" valign="top"><img src="docs/menu-pl.png" width="330" alt="Menu WattWatch: karty urządzeń z poziomem baterii i szacowanym czasem pracy, przełączniki ustawień"><br><sub>Menu – lewy lub prawy klik na ikonę</sub></td>
     <td align="center" valign="top">
-      <img src="docs/widget-pl.png" alt="Widget pełny: nazwy, stan, szacowany czas pracy i paski"><br><sub>Widget na pulpicie – pełny</sub><br><br>
-      <img src="docs/widget-minimal-pl.png" alt="Widget minimalny: ikona i procent dla myszy, słuchawek i dousznych"><br><sub>…albo minimalny</sub><br><br>
-      <img src="docs/tray-icons.png" width="300" alt="Style ikon na pasku: procent albo sylwetka urządzenia wypełniona jak bateria"><br><sub>Ikony na pasku zadań</sub>
+      <img src="docs/widget-pl.gif" alt="Widget pełny: nazwy, stan, szacowany czas pracy i paski"><br><sub>Widget na pulpicie – pełny</sub><br><br>
+      <img src="docs/widget-minimal-pl.gif" alt="Widget minimalny: ikona i procent dla myszy, słuchawek i dousznych"><br><sub>…albo minimalny</sub><br><br>
+      <img src="docs/tray-icons.gif" width="300" alt="Style ikon na pasku: procent albo sylwetka urządzenia wypełniona jak bateria"><br><sub>Ikony na pasku zadań</sub>
     </td>
   </tr>
 </table>
 
 **WattWatch** pokazuje procent baterii Twoich urządzeń bezprzewodowych obok zegara i w małym widgecie na pulpicie:
-**myszy i klawiatury Logitech, Razer i MCHOSE, słuchawki Razer, Logitech G i HyperX, pady Xbox oraz wszystko na
-Bluetooth**, czego baterię zna Windows (np. słuchawki douszne). Urządzenia **wykrywają się same** – widzisz to, co masz
-włączone. Bez G HUB, Synapse i innych programów producentów.
+**myszy i klawiatury Logitech, Razer, SteelSeries, Corsair i MCHOSE, słuchawki Razer, Logitech G, SteelSeries, Corsair
+i HyperX, pady PlayStation, Xbox, 8BitDo i Switch oraz wszystko na Bluetooth**, czego baterię zna Windows (np. słuchawki
+douszne). Urządzenia **wykrywają się same** – widzisz to, co masz włączone. Bez G HUB, Synapse, iCUE, GG i innych
+programów producentów.
 
 ### 📥 Instalacja – jedna komenda
 
@@ -93,13 +95,23 @@ i uruchom. Plik nie jest podpisany certyfikatem – SmartScreen może pokazać �
 | **Logitech G** – słuchawki (G733, G PRO X / X 2, G933 / G935, G533…) | odbiornik | – |
 | **Razer** – słuchawki BlackShark V2 Pro (2023) | odbiornik 2.4 GHz | ✅ |
 | **Razer** – myszy i klawiatury (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow… ~90 modeli) | HyperSpeed / dock / kabel | – |
+| **SteelSeries** – słuchawki Arctis Nova 7 / 5 / 3, Nova Pro Wireless, Arctis 7+ / 7 / 9 / 1 / Pro, GameBuds | odbiornik / stacja bazowa | – |
+| **SteelSeries** – myszy Aerox 3 / 5 / 9 Wireless, Rival 3 Wireless | odbiornik 2.4 GHz | – |
+| **Corsair** – słuchawki Void / HS70 Wireless, Virtuoso RGB Wireless SE / XT | odbiornik / kabel | – |
+| **Corsair** – myszy i klawiatury Slipstream: M65 RGB Ultra, M75, Dark Core RGB Pro SE, K65 PLUS Wireless | odbiornik / kabel | – |
 | **MCHOSE** – myszy M7 / L7 / A7, A7 V2 Pro / Ultra, G7, A5 Pro Max | odbiornik 2.4 GHz / kabel | – |
 | **HyperX** – słuchawki Cloud III S Wireless | odbiornik USB | ✅ |
-| **Pady Xbox** (Series X\|S, One, Elite) – 4 poziomy (≈) | Xbox Wireless Adapter / USB | – |
+| **PlayStation** – DualSense, DualSense Edge, DualShock 4 ¹ | USB / Bluetooth | – |
+| **8BitDo** – Ultimate 2, Pro 2 / 3, SN30 / SF30 Pro ¹ | odbiornik / USB / Bluetooth | – |
+| **Nintendo Switch** – Pro Controller, Joy-Cony i pady w trybie Switch – 5 poziomów (≈) | Bluetooth | – |
+| **Pady Xbox** (Series X\|S, One, Elite) i zgodne (8BitDo w trybie X) – 4 poziomy (≈) | Xbox Wireless Adapter / USB | – |
 | **Bluetooth** – słuchawki, douszne, myszy, klawiatury, pady | Bluetooth | ✅ QCY MeloBuds N70 |
 
-„–” = zrobione według dokumentacji producenta i sprawdzonych projektów (OpenRazer, Solaar, HeadsetControl,
-HaloBattery), ale jeszcze bez testu na prawdziwym sprzęcie. Masz takie urządzenie albo Twoje nie działa?
+¹ Przez Bluetooth (i 8BitDo w trybie D) poziom widać, gdy pad pracuje w trybie pełnym – włącza go Steam albo gra.
+WattWatch sam go nie przełącza, bo wtedy gry na DirectInput przestają widzieć pada.
+
+„–” = zrobione według dokumentacji i sprawdzonych projektów (OpenRazer, Solaar, HeadsetControl, sterowniki Linuksa,
+SDL, HaloBattery), ale jeszcze bez testu na prawdziwym sprzęcie. Masz takie urządzenie albo Twoje nie działa?
 Menu → *Urządzenia → Moje urządzenie nie działa…* skopiuje opis do zgłoszenia w [Issues](../../issues).
 
 <details><summary>🔒 Prywatność i pliki</summary>
@@ -142,17 +154,18 @@ Wydania budują się same (GitHub Actions) po wypchnięciu taga `v*`. Nowe urzą
   <tr>
     <td align="center" valign="top"><img src="docs/menu-en.png" width="330" alt="WattWatch menu: device cards with battery level and estimated time left, settings toggles"><br><sub>Menu – left or right click the icon</sub></td>
     <td align="center" valign="top">
-      <img src="docs/widget-en.png" alt="Full widget: names, status, time left and level bars"><br><sub>Desktop widget – full</sub><br><br>
-      <img src="docs/widget-minimal-en.png" alt="Minimal widget: icon and percentage for mouse, headset and earbuds"><br><sub>…or minimal</sub><br><br>
-      <img src="docs/tray-icons.png" width="300" alt="Tray icon styles: percentage or a device silhouette filled like a battery"><br><sub>Taskbar icons</sub>
+      <img src="docs/widget-en.gif" alt="Full widget: names, status, time left and level bars"><br><sub>Desktop widget – full</sub><br><br>
+      <img src="docs/widget-minimal-en.gif" alt="Minimal widget: icon and percentage for mouse, headset and earbuds"><br><sub>…or minimal</sub><br><br>
+      <img src="docs/tray-icons.gif" width="300" alt="Tray icon styles: percentage or a device silhouette filled like a battery"><br><sub>Taskbar icons</sub>
     </td>
   </tr>
 </table>
 
 **WattWatch** shows the battery level of your wireless gear next to the clock and in a small desktop widget:
-**Logitech, Razer and MCHOSE mice and keyboards, Razer, Logitech G and HyperX headsets, Xbox controllers and any
-Bluetooth device** whose battery Windows knows (e.g. earbuds). Devices are **detected automatically** – you see what's
-switched on. No G HUB, Synapse or other vendor software needed.
+**Logitech, Razer, SteelSeries, Corsair and MCHOSE mice and keyboards, Razer, Logitech G, SteelSeries, Corsair and HyperX
+headsets, PlayStation, Xbox, 8BitDo and Switch controllers and any Bluetooth device** whose battery Windows knows (e.g.
+earbuds). Devices are **detected automatically** – you see what's switched on. No G HUB, Synapse, iCUE, GG or other
+vendor software needed.
 
 ### 📥 Install – one command
 
@@ -208,13 +221,23 @@ put it somewhere permanent and run it. The file isn't code-signed – SmartScree
 | **Logitech G** headsets (G733, G PRO X / X 2, G933 / G935, G533…) | receiver | – |
 | **Razer** BlackShark V2 Pro (2023) headset | 2.4 GHz receiver | ✅ |
 | **Razer** mice & keyboards (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow… ~90 models) | HyperSpeed / dock / cable | – |
+| **SteelSeries** headsets Arctis Nova 7 / 5 / 3, Nova Pro Wireless, Arctis 7+ / 7 / 9 / 1 / Pro, GameBuds | dongle / base station | – |
+| **SteelSeries** mice Aerox 3 / 5 / 9 Wireless, Rival 3 Wireless | 2.4 GHz receiver | – |
+| **Corsair** headsets Void / HS70 Wireless, Virtuoso RGB Wireless SE / XT | dongle / cable | – |
+| **Corsair** Slipstream mice & keyboards: M65 RGB Ultra, M75, Dark Core RGB Pro SE, K65 PLUS Wireless | receiver / cable | – |
 | **MCHOSE** mice M7 / L7 / A7, A7 V2 Pro / Ultra, G7, A5 Pro Max | 2.4 GHz receiver / cable | – |
 | **HyperX** Cloud III S Wireless headset | USB dongle | ✅ |
-| **Xbox controllers** (Series X\|S, One, Elite) – 4 levels (≈) | Xbox Wireless Adapter / USB | – |
+| **PlayStation** DualSense, DualSense Edge, DualShock 4 ¹ | USB / Bluetooth | – |
+| **8BitDo** Ultimate 2, Pro 2 / 3, SN30 / SF30 Pro ¹ | receiver / USB / Bluetooth | – |
+| **Nintendo Switch** Pro Controller, Joy-Con and pads in Switch mode – 5 levels (≈) | Bluetooth | – |
+| **Xbox controllers** (Series X\|S, One, Elite) and compatible (8BitDo in X mode) – 4 levels (≈) | Xbox Wireless Adapter / USB | – |
 | **Bluetooth** headsets, earbuds, mice, keyboards, controllers | Bluetooth | ✅ QCY MeloBuds N70 |
 
-“–” = implemented from vendor documentation and proven projects (OpenRazer, Solaar, HeadsetControl, HaloBattery), not
-yet tested on real hardware. Got one, or yours doesn't work? Menu → *Devices → My device isn't supported…* copies a
+¹ Over Bluetooth (and 8BitDo in D mode) the level shows while the controller runs in its full mode – Steam or a game
+turns it on. WattWatch doesn't switch it itself, because DirectInput games then stop seeing the controller.
+
+“–” = implemented from documentation and proven projects (OpenRazer, Solaar, HeadsetControl, Linux drivers, SDL,
+HaloBattery), not yet tested on real hardware. Got one, or yours doesn't work? Menu → *Devices → My device isn't supported…* copies a
 description for an [issue](../../issues).
 
 <details><summary>🔒 Privacy & files</summary>
@@ -248,8 +271,22 @@ A new device = a class implementing `IDeviceSource` in `src/WattWatch/Devices`, 
 - Logitech HID++ – [Solaar](https://github.com/pwr-Solaar/Solaar); Logitech G headsets – [HeadsetControl](https://github.com/Sapd/HeadsetControl).
 - Razer mouse table, MCHOSE and many device details – [HaloBattery](https://github.com/HeyOkay/HaloBattery); MCHOSE protocol – [mchose-linux](https://github.com/alexfrih/mchose-linux).
 - HyperX Cloud III S Wireless – [HyperHeadset](https://github.com/LennardKittner/HyperHeadset) and its NGENUITY USB captures.
+- SteelSeries & Corsair headsets – [HeadsetControl](https://github.com/Sapd/HeadsetControl); SteelSeries mice – [rivalcfg](https://github.com/flozz/rivalcfg), [steel-mouse](https://github.com/yurtemre7/steel-mouse); Corsair Slipstream – [ckb-next](https://github.com/ckb-next/ckb-next), [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub).
+- PlayStation – Linux `hid-playstation` and [SDL](https://github.com/libsdl-org/SDL); Switch – [dekuNukem](https://github.com/dekuNukem/Nintendo_Switch_Reverse_Engineering) and SDL; 8BitDo – SDL and [8bitdo-ultimate2-linux](https://github.com/MiguelSanzBr/8bitdo-ultimate2-linux); hardware confirmations – [HaloBattery](https://github.com/HeyOkay/HaloBattery).
 
-WattWatch nie jest powiązany z Logitech, Razer, MCHOSE, HyperX ani Microsoft · WattWatch is not affiliated with Logitech,
-Razer, MCHOSE, HyperX or Microsoft. Nazwy produktów należą do ich właścicieli · Product names belong to their respective owners.
+## ✍️ Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+(once the project is accepted – until then releases are unsigned).
+
+- **Committers and reviewers:** [Grayekk](https://github.com/Grayekk) · **Approvers:** [Grayekk](https://github.com/Grayekk)
+- Only files built by GitHub Actions from this repository's source are signed; every release is approved by hand.
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested
+  by the user, except the update check – a request to the GitHub API for the latest release (can be turned off in the
+  menu: *Check for updates*).
+
+WattWatch nie jest powiązany z wymienionymi producentami ani z Microsoft · WattWatch is not affiliated with Logitech,
+Razer, SteelSeries, Corsair, HyperX, MCHOSE, Sony, Nintendo, 8BitDo or Microsoft. Nazwy produktów należą do ich właścicieli ·
+Product names belong to their respective owners.
 
 [MIT License](LICENSE) © 2026 Grayekk

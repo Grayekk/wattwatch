@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WattWatch – bateria myszy, słuchawek i pada obok zegara w Windows</title>
+<meta name="description" content="WattWatch shows the battery level of wireless mice, keyboards, headsets and controllers next to the Windows clock and in a desktop widget. Logitech, Razer, SteelSeries, Corsair, HyperX, MCHOSE, PlayStation, Xbox, 8BitDo, Bluetooth. Free and open source.">
+<meta name="theme-color" content="#121417">
+<meta property="og:title" content="WattWatch">
+<meta property="og:description" content="Battery % of your wireless gear next to the Windows clock. Free & open source.">
+<meta property="og:image" content="https://grayekk.github.io/wattwatch/widget-en.gif">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    --bg: #0f1114; --bg2: #15181d; --card: #1a1e24; --line: #262b33;
+    --text: #e9edf2; --muted: #9aa4b1; --accent: #3dd68c; --accent-ink: #07140d;
+    --radius: 14px;
+    --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--font); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img { max-width: 100%; height: auto; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+  /* język: pokazujemy tylko teksty w bieżącym */
+  html[lang="pl"] [data-l="en"], html[lang="en"] [data-l="pl"] { display: none !important; }
+
+  /* pasek górny */
+  header { position: sticky; top: 0; z-index: 10; background: rgba(15,17,20,.82); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 16px; height: 60px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); font-size: 17px; }
+  .brand img { width: 26px; height: 26px; }
+  .brand:hover { text-decoration: none; }
+  nav { margin-left: auto; display: flex; align-items: center; gap: 22px; font-size: 14.5px; }
+  nav a { color: var(--muted); }
+  nav a:hover { color: var(--text); text-decoration: none; }
+  .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .lang button { background: none; border: 0; color: var(--muted); font: 600 12.5px var(--font); padding: 5px 10px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--card); color: var(--text); }
+  @media (max-width: 720px) { nav a.hide-s { display: none; } nav { gap: 14px; } .wrap { padding: 0 18px; } .btn { padding: 12px 18px; } }
+
+  /* hero */
+  .hero { padding: 76px 0 56px; background: radial-gradient(900px 420px at 78% 10%, rgba(61,214,140,.13), transparent 60%), radial-gradient(700px 380px at 8% 0%, rgba(80,120,255,.10), transparent 60%); }
+  .hero .wrap { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; }
+  @media (max-width: 900px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } .hero { padding-top: 48px; } }
+  .hero .wrap > div { min-width: 0; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); background: var(--bg2); padding: 4px 12px; border-radius: 99px; }
+  .eyebrow b { color: var(--accent); font-weight: 600; }
+  h1 { font-size: clamp(34px, 5vw, 52px); line-height: 1.08; letter-spacing: -.02em; margin: 18px 0 16px; }
+  h1 em { color: var(--accent); font-style: normal; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 34em; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; border-radius: 10px; padding: 13px 22px; font-weight: 650; font-size: 16px; border: 1px solid transparent; cursor: pointer; transition: transform .15s, box-shadow .15s, background .15s; }
+  .btn:hover { text-decoration: none; transform: translateY(-1px); }
+  .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 24px rgba(61,214,140,.25); }
+  .btn-primary:hover { box-shadow: 0 10px 30px rgba(61,214,140,.35); }
+  .btn-ghost { color: var(--text); border-color: var(--line); background: var(--bg2); }
+  .btn svg { width: 18px; height: 18px; }
+  .meta { margin-top: 14px; font-size: 13.5px; color: var(--muted); }
+  .shot { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .shot img { border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+
+  /* komenda */
+  .cmd { margin-top: 26px; }
+  .cmd p { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .code { display: flex; align-items: stretch; border: 1px solid var(--line); background: #0b0d10; border-radius: 10px; overflow: hidden; }
+  .code code { flex: 1; font: 13px/1.5 var(--mono); padding: 11px 14px; white-space: nowrap; overflow-x: auto; color: #cfe9db; }
+  .code button { border: 0; border-left: 1px solid var(--line); background: var(--bg2); color: var(--text); font: 600 13px var(--font); padding: 0 16px; cursor: pointer; min-width: 92px; }
+  .code button:hover { background: var(--card); }
+
+  section { padding: 72px 0; }
+  section.alt { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  h2 { font-size: clamp(26px, 3.4vw, 34px); letter-spacing: -.015em; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 36px; max-width: 42em; }
+
+  /* pokaz */
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+  @media (max-width: 900px) { .gallery { grid-template-columns: minmax(0, 1fr); } }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  figure .media { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 150px; }
+  figure img { border-radius: 10px; }
+  figcaption { font-size: 14.5px; color: var(--muted); text-align: center; }
+  figcaption b { color: var(--text); display: block; font-size: 15.5px; margin-bottom: 2px; }
+
+  /* funkcje */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 16px; }
+  .feat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; transition: border-color .2s, transform .2s; }
+  .feat:hover { border-color: #34404c; transform: translateY(-2px); }
+  .feat .ic { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: rgba(61,214,140,.12); color: var(--accent); margin-bottom: 12px; }
+  .feat .ic svg { width: 20px; height: 20px; }
+  .feat h3 { margin: 0 0 6px; font-size: 16px; }
+  .feat p { margin: 0; font-size: 14.5px; color: var(--muted); }
+
+  /* urządzenia */
+  .brands { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+  .brand-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .brand-card h3 { margin: 0 0 4px; font-size: 15.5px; display: flex; align-items: center; gap: 8px; }
+  .brand-card p { margin: 0; font-size: 14px; color: var(--muted); }
+  .tag { font-size: 11.5px; font-weight: 600; color: var(--accent); background: rgba(61,214,140,.12); border-radius: 99px; padding: 1px 8px; }
+  .tag.new { color: #8fb4ff; background: rgba(110,150,255,.14); }
+  .note { margin-top: 22px; font-size: 14px; color: var(--muted); }
+
+  /* menu */
+  .menu-row { display: grid; grid-template-columns: auto 1fr; gap: 40px; align-items: center; }
+  @media (max-width: 900px) { .menu-row { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+  .menu-row ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; }
+  .menu-row li { display: flex; gap: 12px; color: var(--muted); }
+  .menu-row li b { color: var(--text); }
+  .menu-row li::before { content: ""; flex: 0 0 8px; height: 8px; margin-top: 9px; border-radius: 50%; background: var(--accent); }
+  .colors { margin-top: 34px; border-radius: var(--radius); border: 1px solid var(--line); }
+
+  /* stopka */
+  .final { text-align: center; }
+  .final .cta { justify-content: center; }
+  footer { border-top: 1px solid var(--line); padding: 30px 0 40px; font-size: 13.5px; color: var(--muted); }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="icon.png" alt="">WattWatch</a>
+    <nav>
+      <a class="hide-s" href="#features"><span data-l="pl">Funkcje</span><span data-l="en">Features</span></a>
+      <a class="hide-s" href="#devices"><span data-l="pl">Urządzenia</span><span data-l="en">Devices</span></a>
+      <a href="https://github.com/Grayekk/wattwatch">GitHub</a>
+      <span class="lang" role="group" aria-label="Language">
+        <button type="button" data-set="pl" aria-pressed="true">PL</button>
+        <button type="button" data-set="en" aria-pressed="false">EN</button>
+      </span>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow"><b>●</b> <span data-l="pl">Darmowe · open source · Windows 10 / 11</span><span data-l="en">Free · open source · Windows 10 / 11</span></span>
+        <h1>
+          <span data-l="pl">Bateria Twoich urządzeń <em>obok zegara</em></span>
+          <span data-l="en">Your gear's battery, <em>next to the clock</em></span>
+        </h1>
+        <p class="lead">
+          <span data-l="pl">Mysz, słuchawki, klawiatura i pad – procent baterii na pasku zadań i w małym widgecie na pulpicie. Bez G HUB, Synapse, iCUE i innych programów producentów.</span>
+          <span data-l="en">Mouse, headset, keyboard and controller – battery percentage in the taskbar and in a small desktop widget. No G HUB, Synapse, iCUE or other vendor software.</span>
+        </p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/Grayekk/wattwatch/releases/latest/download/WattWatch.zip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+            <span data-l="pl">Pobierz WattWatch</span><span data-l="en">Download WattWatch</span>
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/Grayekk/wattwatch">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.6 18.3 5 18.3 5c.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>
+            <span data-l="pl">Kod źródłowy</span><span data-l="en">Source code</span>
+          </a>
+        </div>
+        <div class="meta"><span id="ver">WattWatch</span> · <span data-l="pl">jeden plik .exe, ~15 MB RAM</span><span data-l="en">a single .exe, ~15 MB of RAM</span></div>
+
+        <div class="cmd">
+          <p><span data-l="pl">…albo zainstaluj jedną komendą w cmd / PowerShell (skrót, autostart, bez ostrzeżenia SmartScreen):</span><span data-l="en">…or install with one command in cmd / PowerShell (shortcut, autostart, no SmartScreen warning):</span></p>
+          <div class="code">
+            <code id="cmd">powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/Grayekk/wattwatch/main/install.ps1 | iex"</code>
+            <button type="button" id="copy"><span data-l="pl">Kopiuj</span><span data-l="en">Copy</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="shot">
+        <img data-l="pl" src="widget-pl.gif" width="358" height="312" alt="Widget WattWatch: mysz, słuchawki, pad (ładowanie) i słuchawki douszne z paskami baterii">
+        <img data-l="en" src="widget-en.gif" width="358" height="312" alt="WattWatch widget: mouse, headset, controller (charging) and earbuds with battery bars">
+      </div>
+    </div>
+  </div>
+
+  <section class="alt" id="look">
+    <div class="wrap">
+      <h2><span data-l="pl">Tak to wygląda</span><span data-l="en">How it looks</span></h2>
+      <p class="sub"><span data-l="pl">Urządzenia wykrywają się same – widzisz to, co masz włączone. Podłączysz pada do ładowania, a poziom rośnie na żywo.</span><span data-l="en">Devices are detected automatically – you see what's switched on. Plug a controller in to charge and watch the level rise live.</span></p>
+      <div class="gallery">
+        <figure>
+          <div class="media">
+            <img data-l="pl" src="widget-pl.gif" width="358" height="312" alt="Widget pełny">
+            <img data-l="en" src="widget-en.gif" width="358" height="312" alt="Full widget">
+          </div>
+          <figcaption><b><span data-l="pl">Widget – pełny</span><span data-l="en">Widget – full</span></b><span data-l="pl">nazwa, stan, szacowany czas pracy</span><span data-l="en">name, status, estimated time left</span></figcaption>
+        </figure>
+        <figure>
+          <div class="media">
+            <img data-l="pl" src="widget-minimal-pl.gif" width="357" height="80" alt="Widget minimalny">
+            <img data-l="en" src="widget-minimal-en.gif" width="357" height="80" alt="Minimal widget">
+          </div>
+          <figcaption><b><span data-l="pl">…albo minimalny</span><span data-l="en">…or minimal</span></b><span data-l="pl">ikona i procent – nic więcej</span><span data-l="en">icon and percentage – nothing else</span></figcaption>
+        </figure>
+        <figure>
+          <div class="media"><img src="tray-icons.gif" width="462" height="108" alt="Ikony na pasku zadań / taskbar icons"></div>
+          <figcaption><b><span data-l="pl">Ikony na pasku zadań</span><span data-l="en">Taskbar icons</span></b><span data-l="pl">logo, procent albo sylwetka wypełniona jak bateria</span><span data-l="en">logo, percentage or a silhouette filled like a battery</span></figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2><span data-l="pl">Co potrafi</span><span data-l="en">What it does</span></h2>
+      <p class="sub"><span data-l="pl">Mała aplikacja w zasobniku, która nie przeszkadza – a mówi to, co trzeba.</span><span data-l="en">A small tray app that stays out of the way – and tells you what matters.</span></p>
+      <div class="grid">
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M10 10v4"/></svg></div>
+          <h3><span data-l="pl">Pasek zadań</span><span data-l="en">Taskbar</span></h3>
+          <p><span data-l="pl">Logo, najniższy poziom albo osobna ikona dla każdego urządzenia. Po najechaniu – lista.</span><span data-l="en">The logo, the lowest level or one icon per device. Hover for the list.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h6M7 13h10M7 16h4"/></svg></div>
+          <h3><span data-l="pl">Widget na pulpicie</span><span data-l="en">Desktop widget</span></h3>
+          <p><span data-l="pl">Pełny lub minimalny, przezroczystość, zawsze na wierzchu, pamięta położenie, chowa się pod kursorem.</span><span data-l="en">Full or minimal, transparency, always on top, remembers its spot, hides under the cursor.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></div>
+          <h3><span data-l="pl">Od razu</span><span data-l="en">Instant</span></h3>
+          <p><span data-l="pl">Włączenie urządzenia, Bluetooth czy wybudzenie komputera – nowy odczyt w ~2 s. Wyłączone znikają same.</span><span data-l="en">Device switched on, Bluetooth connects, PC wakes up – new reading in ~2 s. Devices that are off disappear.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <h3><span data-l="pl">Czas pracy</span><span data-l="en">Time left</span></h3>
+          <p><span data-l="pl">Szacowany z tempa rozładowania, np. „Mysz · ok. 7 dni”.</span><span data-l="en">Estimated from the discharge rate, e.g. “Mouse · about 7 days left”.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg></div>
+          <h3><span data-l="pl">Powiadomienia</span><span data-l="en">Notifications</span></h3>
+          <p><span data-l="pl">Niski poziom (10–30%, też osobno dla urządzenia) i „naładowano” na ładowarce.</span><span data-l="en">Low battery (10–30%, also per device) and “charged” on the charger.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 3-4 3h-2a2 2 0 0 0-1 3.7c.6.5.5 3.3-3 3.3Z"/></svg></div>
+          <h3><span data-l="pl">Kolor i motyw</span><span data-l="en">Color & theme</span></h3>
+          <p><span data-l="pl">8 kolorów akcentu, jasny i ciemny motyw jak w Windows, płynne animacje.</span><span data-l="en">8 accent colors, light and dark theme like Windows, smooth animations.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5"/></svg></div>
+          <h3><span data-l="pl">Aktualizacje jednym kliknięciem</span><span data-l="en">One-click updates</span></h3>
+          <p><span data-l="pl">Baner w menu → pobranie z GitHuba, sprawdzenie SHA-256, restart.</span><span data-l="en">Banner in the menu → download from GitHub, SHA-256 check, restart.</span></p></div>
+        <div class="feat"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+          <h3><span data-l="pl">Prywatna</span><span data-l="en">Private</span></h3>
+          <p><span data-l="pl">Bez telemetrii i kont. Jedyne połączenie to sprawdzanie aktualizacji (do wyłączenia).</span><span data-l="en">No telemetry, no accounts. The only network access is the update check (can be turned off).</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="devices">
+    <div class="wrap">
+      <h2><span data-l="pl">Obsługiwane urządzenia</span><span data-l="en">Supported devices</span></h2>
+      <p class="sub"><span data-l="pl">Bezpośrednio przez USB / odbiornik / Bluetooth – działa obok programów producentów albo całkiem bez nich.</span><span data-l="en">Directly over USB / receiver / Bluetooth – works alongside vendor software or entirely without it.</span></p>
+      <div class="brands">
+        <div class="brand-card"><h3>Logitech <span class="tag">✓ <span data-l="pl">sprawdzone</span><span data-l="en">tested</span></span></h3>
+          <p><span data-l="pl">Myszy i klawiatury (Superlight 2, G502 X, MX…), słuchawki G733, G PRO X, G935…</span><span data-l="en">Mice & keyboards (Superlight 2, G502 X, MX…), G733, G PRO X, G935 headsets…</span></p></div>
+        <div class="brand-card"><h3>Razer <span class="tag">✓ <span data-l="pl">sprawdzone</span><span data-l="en">tested</span></span></h3>
+          <p><span data-l="pl">BlackShark V2 Pro, ~90 myszy i klawiatur (Viper, DeathAdder, Basilisk…)</span><span data-l="en">BlackShark V2 Pro, ~90 mice & keyboards (Viper, DeathAdder, Basilisk…)</span></p></div>
+        <div class="brand-card"><h3>SteelSeries <span class="tag new" data-l="pl">nowe</span><span class="tag new" data-l="en">new</span></h3>
+          <p><span data-l="pl">Arctis Nova 7 / 5 / 3, Nova Pro Wireless, Arctis 7+ / 7 / 9 / 1, GameBuds, myszy Aerox i Rival 3 Wireless</span><span data-l="en">Arctis Nova 7 / 5 / 3, Nova Pro Wireless, Arctis 7+ / 7 / 9 / 1, GameBuds, Aerox and Rival 3 Wireless mice</span></p></div>
+        <div class="brand-card"><h3>Corsair <span class="tag new" data-l="pl">nowe</span><span class="tag new" data-l="en">new</span></h3>
+          <p><span data-l="pl">Void / HS70 Wireless, Virtuoso SE / XT, M65 Ultra, M75, Dark Core Pro SE, K65 PLUS Wireless</span><span data-l="en">Void / HS70 Wireless, Virtuoso SE / XT, M65 Ultra, M75, Dark Core Pro SE, K65 PLUS Wireless</span></p></div>
+        <div class="brand-card"><h3>PlayStation <span class="tag new" data-l="pl">nowe</span><span class="tag new" data-l="en">new</span></h3>
+          <p><span data-l="pl">DualSense, DualSense Edge, DualShock 4 – przez USB i Bluetooth</span><span data-l="en">DualSense, DualSense Edge, DualShock 4 – over USB and Bluetooth</span></p></div>
+        <div class="brand-card"><h3>8BitDo · Switch <span class="tag new" data-l="pl">nowe</span><span class="tag new" data-l="en">new</span></h3>
+          <p><span data-l="pl">Ultimate 2, Pro 2 / 3, SN30 / SF30 Pro; Pro Controller i Joy-Con</span><span data-l="en">Ultimate 2, Pro 2 / 3, SN30 / SF30 Pro; Pro Controller and Joy-Con</span></p></div>
+        <div class="brand-card"><h3>HyperX <span class="tag">✓ <span data-l="pl">sprawdzone</span><span data-l="en">tested</span></span></h3>
+          <p><span data-l="pl">Cloud III S Wireless</span><span data-l="en">Cloud III S Wireless</span></p></div>
+        <div class="brand-card"><h3>MCHOSE</h3>
+          <p><span data-l="pl">Myszy M7 / L7 / A7, A7 V2 Pro / Ultra, G7, A5 Pro Max</span><span data-l="en">M7 / L7 / A7, A7 V2 Pro / Ultra, G7, A5 Pro Max mice</span></p></div>
+        <div class="brand-card"><h3>Xbox · Bluetooth <span class="tag">✓ <span data-l="pl">sprawdzone</span><span data-l="en">tested</span></span></h3>
+          <p><span data-l="pl">Pady Xbox i zgodne; wszystko na Bluetooth, czego baterię zna Windows (np. słuchawki douszne)</span><span data-l="en">Xbox and compatible controllers; any Bluetooth device whose battery Windows knows (e.g. earbuds)</span></p></div>
+      </div>
+      <p class="note"><span data-l="pl">Protokoły według dokumentacji i sprawdzonych projektów open source (Solaar, OpenRazer, HeadsetControl, sterowniki Linuksa, SDL, HaloBattery). Twoje urządzenie nie działa? Menu → <i>Urządzenia → Moje urządzenie nie działa…</i> przygotuje zgłoszenie do <a href="https://github.com/Grayekk/wattwatch/issues">Issues</a>.</span><span data-l="en">Protocols follow documentation and proven open-source projects (Solaar, OpenRazer, HeadsetControl, Linux drivers, SDL, HaloBattery). Yours doesn't work? Menu → <i>Devices → My device isn't supported…</i> prepares an <a href="https://github.com/Grayekk/wattwatch/issues">issue</a>.</span></p>
+    </div>
+  </section>
+
+  <section id="menu">
+    <div class="wrap">
+      <div class="menu-row">
+        <div>
+          <img data-l="pl" src="menu-pl.png" width="349" height="570" alt="Menu WattWatch">
+          <img data-l="en" src="menu-en.png" width="349" height="570" alt="WattWatch menu">
+        </div>
+        <div>
+          <h2><span data-l="pl">Wszystko w jednym menu</span><span data-l="en">Everything in one menu</span></h2>
+          <p class="sub"><span data-l="pl">Klik na ikonę obok zegara – menu w stylu Windows 11.</span><span data-l="en">Click the icon next to the clock – a Windows 11 style menu.</span></p>
+          <ul>
+            <li><span data-l="pl"><b>Karty urządzeń</b> – poziom, ładowanie, szacowany czas pracy</span><span data-l="en"><b>Device cards</b> – level, charging, estimated time left</span></li>
+            <li><span data-l="pl"><b>Własne nazwy i kolejność</b>, ikona, próg niskiej baterii dla każdego urządzenia</span><span data-l="en"><b>Custom names and order</b>, icon and low-battery threshold per device</span></li>
+            <li><span data-l="pl"><b>Odświeżanie</b> od 1 minuty do godziny – i tak reaguje od razu na zmiany</span><span data-l="en"><b>Refresh</b> from 1 minute to an hour – it still reacts to changes instantly</span></li>
+            <li><span data-l="pl"><b>Polski i angielski</b>, autostart z Windows</span><span data-l="en"><b>Polish and English</b>, start with Windows</span></li>
+          </ul>
+        </div>
+      </div>
+      <img class="colors" data-l="pl" src="colors-pl.png" width="2154" height="390" alt="Menu w ośmiu kolorach">
+      <img class="colors" data-l="en" src="colors-en.png" width="2154" height="390" alt="The menu in eight colors">
+    </div>
+  </section>
+
+  <section class="alt final">
+    <div class="wrap">
+      <h2><span data-l="pl">Gotowe w minutę</span><span data-l="en">Ready in a minute</span></h2>
+      <p class="sub" style="margin-left:auto;margin-right:auto"><span data-l="pl">Pobierz, rozpakuj, uruchom. Bez instalatora, bez konta, bez reklam.</span><span data-l="en">Download, unzip, run. No installer, no account, no ads.</span></p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://github.com/Grayekk/wattwatch/releases/latest/download/WattWatch.zip">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+          <span data-l="pl">Pobierz WattWatch</span><span data-l="en">Download WattWatch</span>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/Grayekk/wattwatch/releases/latest/download/WattWatch-lite.exe"><span data-l="pl">Wersja lite (~300 KB, .NET 10)</span><span data-l="en">Lite version (~300 KB, .NET 10)</span></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 <a href="https://github.com/Grayekk">Grayekk</a> · <a href="https://github.com/Grayekk/wattwatch/blob/main/LICENSE">MIT License</a></span>
+    <span><span data-l="pl">WattWatch nie jest powiązany z wymienionymi producentami. Nazwy produktów należą do ich właścicieli.</span><span data-l="en">WattWatch is not affiliated with the brands listed. Product names belong to their respective owners.</span></span>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    var root = document.documentElement;
+    function set(lang) {
+      root.lang = lang;
+      document.querySelectorAll('.lang button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.set === lang); });
+      document.title = lang === 'pl'
+        ? 'WattWatch – bateria myszy, słuchawek i pada obok zegara w Windows'
+        : 'WattWatch – mouse, headset & controller battery next to the Windows clock';
+      try { localStorage.setItem('ww-lang', lang); } catch (e) {}
+    }
+    var saved = null;
+    try { saved = localStorage.getItem('ww-lang'); } catch (e) {}
+    set(saved || ((navigator.language || 'en').toLowerCase().indexOf('pl') === 0 ? 'pl' : 'en'));
+    document.querySelectorAll('.lang button').forEach(function (b) { b.addEventListener('click', function () { set(b.dataset.set); }); });
+
+    var copy = document.getElementById('copy');
+    copy.addEventListener('click', function () {
+      var text = document.getElementById('cmd').textContent;
+      var done = function () {
+        var old = copy.innerHTML;
+        copy.textContent = root.lang === 'pl' ? 'Skopiowano ✓' : 'Copied ✓';
+        setTimeout(function () { copy.innerHTML = old; }, 1600);
+      };
+      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done);
+    });
+
+    // numer najnowszej wersji (publiczne API GitHuba; bez niego zostaje sama nazwa)
+    fetch('https://api.github.com/repos/Grayekk/wattwatch/releases/latest')
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.tag_name) document.getElementById('ver').textContent = 'WattWatch ' + j.tag_name; })
+      .catch(function () {});
+  })();
+</script>
+</body>
+</html>

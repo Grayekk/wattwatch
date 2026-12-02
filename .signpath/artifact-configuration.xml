@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Konfiguracja artefaktu dla SignPath (wklejana w projekcie SignPath jako "initial").
+     Artefakt z GitHub Actions to zip z dwoma plikami .exe – oba dostają podpis Authenticode. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="WattWatch.exe" product-name="WattWatch">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="WattWatch-lite.exe" product-name="WattWatch">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

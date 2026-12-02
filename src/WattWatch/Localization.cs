@@ -58,6 +58,10 @@ public static class L
     };
     public static string XboxPad => T("Pad Xbox", "Xbox controller");
     public static string Approx => T("około", "about");
+    /// <summary>Pad przez Bluetooth w trybie podstawowym – poziom dopiero, gdy Steam / gra przełączy go w tryb pełny.</summary>
+    public static string LevelWithSteam => T("poziom przy Steam lub grze", "level while Steam or a game uses it");
+    /// <summary>Urządzenie jest, ale poziomu nie da się odczytać (np. zajęte przez inną aplikację).</summary>
+    public static string LevelUnavailable => T("poziom niedostępny", "level unavailable");
 
     // Stan urządzenia
     public static string Charging => T("ładowanie", "charging");

@@ -12,12 +12,14 @@ public enum DeviceState
 }
 
 /// <param name="Approximate">Urządzenie podaje tylko przybliżony poziom (np. pad Xbox: 4 stopnie).</param>
+/// <param name="Note">Krótka uwaga zamiast poziomu (np. pad PS przez Bluetooth: „poziom przy Steam lub grze”).</param>
 public sealed record BatteryReading(
     DeviceState State,
     int? Percent = null,
     bool Charging = false,
     string? Name = null,
-    bool Approximate = false)
+    bool Approximate = false,
+    string? Note = null)
 {
     public static BatteryReading NotFound { get; } = new(DeviceState.NotFound);
     public static BatteryReading Offline(string? name = null) => new(DeviceState.Offline, Name: name);
@@ -39,7 +41,8 @@ public static class Kinds
     public static DeviceKind FromName(string name, DeviceKind fallback)
     {
         string n = name.ToLowerInvariant();
-        if (n.Contains("controller") || n.Contains("gamepad") || n.Contains("xbox") || n.Contains("dualsense") || n.Contains("pad "))
+        if (n.Contains("controller") || n.Contains("gamepad") || n.Contains("xbox") || n.Contains("dualsense") ||
+            n.Contains("dualshock") || n.Contains("joy-con") || n.Contains("8bitdo") || n.Contains("pad "))
             return DeviceKind.Gamepad;
         if (n.Contains("mouse") || n.Contains("mysz"))
             return DeviceKind.Mouse;
