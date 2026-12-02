@@ -93,6 +93,18 @@ public static class L
     public static string HideOnHover => T("Chowaj po najechaniu (Ctrl – pokaż)", "Hide on hover (hold Ctrl to show)");
     public static string ResetPosition => T("Przywróć domyślne położenie", "Reset position");
     public static string TrayIcons => T("Ikony na pasku zadań", "Taskbar icons");
+    public static string AppColor => T("Kolor aplikacji", "App color");
+    public static string ColorName(AccentColor c) => c switch
+    {
+        AccentColor.Red => T("Czerwony", "Red"),
+        AccentColor.Orange => T("Pomarańczowy", "Orange"),
+        AccentColor.Yellow => T("Żółty", "Yellow"),
+        AccentColor.Blue => T("Niebieski", "Blue"),
+        AccentColor.Indigo => T("Indygo", "Indigo"),
+        AccentColor.Violet => T("Fioletowy", "Violet"),
+        AccentColor.White => T("Biały", "White"),
+        _ => T("Zielony", "Green"),
+    };
     public static string Devices => T("Urządzenia", "Devices");
     public static string HideOffline => T("Ukrywaj wyłączone urządzenia", "Hide devices that are off");
     public static string ForgetOffline => T("Zapomnij niepodłączone urządzenia", "Forget disconnected devices");

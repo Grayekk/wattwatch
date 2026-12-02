@@ -60,13 +60,13 @@ public sealed class WidgetForm : Form
         // „Zawsze na wierzchu” potrafi zniknąć po starcie systemu, uśpieniu, odblokowaniu albo restarcie
         // paska zadań – Windows zdejmuje flagę z okna, a WinForms dalej „myśli”, że jest ustawiona
         // (dlatego pomagało dopiero wyłączenie i włączenie opcji). Sprawdzamy więc u Windows i przywracamy.
-        _topMostGuard.Tick += (_, _) => EnsureTopMost(onlyIfLost: true);
+        _topMostGuard.Tick += (_, _) => GuardTick();
         _hoverTimer.Tick += (_, _) => HoverTick();
         _topMostGuard.Start();
         Shown += (_, _) => ReassertSoon();
     }
 
-    private readonly System.Windows.Forms.Timer _topMostGuard = new() { Interval = 3000 };
+    private readonly System.Windows.Forms.Timer _topMostGuard = new() { Interval = 1000 };
     private static readonly int TaskbarCreated = RegisterWindowMessage("TaskbarCreated");
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -116,6 +116,58 @@ public sealed class WidgetForm : Form
     /// Ustawia okno nad innymi bezpośrednio przez Windows (SetWindowPos z HWND_TOPMOST) – niezależnie
     /// od tego, co pamięta WinForms. <paramref name="onlyIfLost"/>: tylko gdy Windows zdjął flagę.
     /// </summary>
+    /// <summary>
+    /// Co sekundę: (1) czy Windows nie zdjął flagi „na wierzchu”, (2) czy nie przykryło nas inne okno
+    /// „zawsze na wierzchu” – np. pasek zadań po kliknięciu w niego (widget może na nim stać), nakładki
+    /// innych programów. Okna samego WattWatch (menu) są pomijane, żeby nie wchodzić na własne menu.
+    /// </summary>
+    private void GuardTick()
+    {
+        if (!_settings.WidgetTopMost || !Visible || !IsHandleCreated || IsDisposed || _ghost)
+            return;
+        bool lost = (GetWindowLong(Handle, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0;
+        if (lost || IsCovered())
+        {
+            if (lost)
+                Log.Write("Widget: Windows zdjął „zawsze na wierzchu” – przywrócono");
+            else if (Environment.TickCount64 - _lastCoverLog > 3600_000)
+            {
+                _lastCoverLog = Environment.TickCount64;
+                Log.Write("Widget: przykryty przez inne okno „na wierzchu” – wrócił na wierzch");
+            }
+            SetWindowPos(Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+    }
+
+    private long _lastCoverLog = -3600_000;
+
+    /// <summary>Czy w którymś z 5 punktów widgetu (środek, okolice rogów) leży okno innego programu.</summary>
+    private bool IsCovered()
+    {
+        var b = Bounds;
+        int dx = Math.Max(2, b.Width / 6), dy = Math.Max(2, b.Height / 4);
+        var points = new[]
+        {
+            new Point(b.Left + b.Width / 2, b.Top + b.Height / 2),
+            new Point(b.Left + dx, b.Top + dy), new Point(b.Right - dx, b.Top + dy),
+            new Point(b.Left + dx, b.Bottom - dy), new Point(b.Right - dx, b.Bottom - dy),
+        };
+        int myPid = Environment.ProcessId;
+        foreach (var pt in points)
+        {
+            IntPtr hit = WindowFromPoint(new NativePoint { X = pt.X, Y = pt.Y });
+            if (hit == IntPtr.Zero)
+                continue;
+            IntPtr root = GetAncestor(hit, 2 /* GA_ROOT */);
+            if (root == Handle)
+                continue;
+            GetWindowThreadProcessId(root, out int pid);
+            if (pid != myPid)
+                return true; // przykrywa nas okno innego programu
+        }
+        return false;
+    }
+
     public void EnsureTopMost(bool onlyIfLost)
     {
         if (!_settings.WidgetTopMost || !Visible || !IsHandleCreated || IsDisposed)
@@ -159,7 +211,7 @@ public sealed class WidgetForm : Form
 
     public void ApplyTheme()
     {
-        _p = Theme.LightApps ? MenuPalette.LightTheme : MenuPalette.Dark;
+        _p = MenuPalette.For(Theme.LightApps);
         BackColor = _p.Background;
         ApplyBorder();
         Invalidate();
@@ -507,6 +559,18 @@ public sealed class WidgetForm : Form
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
     private const int GWL_EXSTYLE = -20, WS_EX_TOPMOST = 0x8;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(NativePoint p);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out int pid);
     private static readonly IntPtr HWND_TOPMOST = new(-1);
     private const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200;
 

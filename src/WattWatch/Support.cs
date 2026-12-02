@@ -69,6 +69,9 @@ public enum TrayMode
     LogoOnly,
 }
 
+/// <summary>Kolor aplikacji (akcent): przełączniki, paski, ikona na pasku, widget, baner.</summary>
+public enum AccentColor { Green, Red, Orange, Yellow, Blue, Indigo, Violet, White }
+
 public enum WidgetStyle
 {
     /// <summary>Nazwy, stan słownie i paski.</summary>
@@ -88,6 +91,7 @@ public sealed class Settings
     public TrayIconStyle IconStyle { get; set; } = TrayIconStyle.Percent;
     /// <summary>Domyślnie samo logo aplikacji – poziomy w dymku, menu i widgecie.</summary>
     public TrayMode TrayMode { get; set; } = TrayMode.LogoOnly;
+    public AccentColor Accent { get; set; } = AccentColor.Green;
     /// <summary>Wyłączone / niepodłączone urządzenia znikają z paska i widgetu.</summary>
     public bool HideOffline { get; set; } = true;
 
@@ -267,9 +271,40 @@ public static class Theme
         return key?.GetValue(name) is int v && v != 0;
     }
 
-    public static Color LevelColor(int percent, bool charging) =>
-        charging ? Color.FromArgb(0x3D, 0xD6, 0x8C)
+    /// <summary>Wybrany kolor aplikacji (ustawiany przez TrayApp z ustawień).</summary>
+    public static AccentColor Accent { get; set; } = AccentColor.Green;
+
+    /// <summary>(na ciemnym tle, na jasnym tle, tekst na jasnym tle) – odcienie dobrane pod kontrast.</summary>
+    private static (Color Dark, Color Light, Color LightText) Shades(AccentColor a) => a switch
+    {
+        AccentColor.Red => (C(0xFF5F5F), C(0xD13438), C(0xA4262C)),
+        AccentColor.Orange => (C(0xFF9F43), C(0xE06C00), C(0xA84D00)),
+        AccentColor.Yellow => (C(0xFFD43B), C(0xE5B300), C(0x7A5C00)),
+        AccentColor.Blue => (C(0x4CB3FF), C(0x0078D4), C(0x005A9E)),
+        AccentColor.Indigo => (C(0x8C8CFF), C(0x5B5FC7), C(0x3F42A8)),
+        AccentColor.Violet => (C(0xC77DFF), C(0x8E44D0), C(0x6B2FA0)),
+        AccentColor.White => (C(0xF2F2F2), C(0x6E6E6E), C(0x4A4A4A)), // na jasnym motywie – grafit
+        _ => (C(0x3DD68C), C(0x12A150), C(0x0E6E37)),
+    };
+
+    private static Color C(int rgb) => Color.FromArgb(0xFF, (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+
+    /// <summary>Kolor akcentu do wypełnień (paski, przełączniki) na ciemnym / jasnym tle.</summary>
+    public static Color AccentFor(bool lightBackground, AccentColor? a = null) =>
+        lightBackground ? Shades(a ?? Accent).Light : Shades(a ?? Accent).Dark;
+
+    /// <summary>Kolor akcentu do tekstu (czytelny na danym tle).</summary>
+    public static Color AccentTextFor(bool lightBackground) =>
+        lightBackground ? Shades(Accent).LightText : Shades(Accent).Dark;
+
+    /// <summary>Czytelny kolor tekstu / gałki NA kolorze akcentu (ciemny na jasnych, biały na ciemnych).</summary>
+    public static Color InkOn(Color c) =>
+        0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B > 150 ? Color.FromArgb(0x14, 0x14, 0x14) : Color.White;
+
+    /// <summary>Kolor poziomu: akcent, a nisko ostrzegawczy pomarańczowy / czerwony (te mają znaczenie, nie zmieniają się).</summary>
+    public static Color LevelColor(int percent, bool charging, bool lightBackground = false) =>
+        charging ? AccentFor(lightBackground)
         : percent <= 15 ? Color.FromArgb(0xFF, 0x4D, 0x4F)
         : percent <= 35 ? Color.FromArgb(0xFF, 0xB0, 0x20)
-        : Color.FromArgb(0x3D, 0xD6, 0x8C);
+        : AccentFor(lightBackground);
 }

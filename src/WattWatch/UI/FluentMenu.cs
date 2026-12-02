@@ -50,7 +50,14 @@ public sealed record MenuPalette(
         Warning: Color.FromArgb(0xC2, 0x6A, 0x00),
         Danger: Color.FromArgb(0xC4, 0x2B, 0x1C));
 
-    public static MenuPalette Current => Theme.LightTaskbar ? LightTheme : Dark;
+    /// <summary>Paleta z bieżącym kolorem aplikacji (akcentem).</summary>
+    public static MenuPalette For(bool light) => (light ? LightTheme : Dark) with
+    {
+        Accent = Theme.AccentFor(light),
+        AccentText = Theme.AccentTextFor(light),
+    };
+
+    public static MenuPalette Current => For(Theme.LightTaskbar);
 
     public Color Level(int percent, bool charging) =>
         charging || percent > 35 ? Accent : percent > 15 ? Warning : Danger;
@@ -236,7 +243,7 @@ public sealed class ToggleMenuItem : ToolStripMenuItem
         // gałka: przesuwa się, lekko rośnie i zmienia kolor
         float knob = (float)(8 + 2 * t) * s;
         float cx = (float)(x + h / 2 + (w - h) * t);
-        var knobOn = p.Light ? Color.White : Color.FromArgb(0x1A, 0x1A, 0x1A);
+        var knobOn = Theme.InkOn(onColor);
         using (var kb = new SolidBrush(Anim.Blend(offColor, knobOn, t)))
             g.FillEllipse(kb, cx - knob / 2, y + (h - knob) / 2, knob, knob);
     }
@@ -338,7 +345,7 @@ public sealed class UpdateBannerItem : ToolStripMenuItem
             g.FillRectangle(shade, card.X + card.Width * pr / 100f, card.Y, card.Width, card.Height);
             g.Clip = old;
         }
-        var ink = Color.FromArgb(0x10, 0x10, 0x10);
+        var ink = Theme.InkOn(p.Accent);
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
         using var glyph = new Font(Glyphs.Family, 15f * s, GraphicsUnit.Pixel);
         using var font = new Font(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);

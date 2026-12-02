@@ -16,6 +16,33 @@ public static class TrayIconRenderer
 
     public static int IconSize => Math.Max(16, (int)Math.Round(16 * GetDpiForSystem() / 96.0));
 
+    /// <summary>Logo WattWatch (błyskawica w ciemnym kafelku) w kolorze aplikacji – ostre w rozmiarze paska.</summary>
+    public static Icon RenderLogo(Color accent)
+    {
+        int size = IconSize;
+        using var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            float u = size / 16f;
+            g.ScaleTransform(u, u);
+            using (var tile = UI.FluentMenu.RoundedPath(new RectangleF(0.5f, 0.5f, 15f, 15f), 4f))
+            {
+                using var bg = new SolidBrush(Color.FromArgb(0x1C, 0x1E, 0x24));
+                g.FillPath(bg, tile);
+                using var border = new Pen(accent, 0.9f);
+                g.DrawPath(border, tile);
+            }
+            PointF[] bolt = [new(9.4f, 2.2f), new(4.3f, 9.0f), new(7.6f, 9.0f), new(6.4f, 13.8f), new(11.7f, 6.6f), new(8.4f, 6.6f)];
+            using var fill = new SolidBrush(accent);
+            g.FillPolygon(fill, bolt);
+        }
+        IntPtr h = bmp.GetHicon();
+        try { return (Icon)Icon.FromHandle(h).Clone(); }
+        finally { DestroyIcon(h); }
+    }
+
     public static Icon Render(DeviceKind kind, BatteryReading reading, int? lastKnownPercent, bool lightTaskbar, TrayIconStyle style)
     {
         using var bmp = Draw(kind, reading, lastKnownPercent, lightTaskbar, style, IconSize);
@@ -46,14 +73,14 @@ public static class TrayIconRenderer
         Color baseText = lightTaskbar ? Color.FromArgb(20, 20, 20) : Color.White;
         Color textColor = !online
             ? Color.FromArgb(lightTaskbar ? 140 : 150, baseText)
-            : reading.Charging ? (lightTaskbar ? Color.FromArgb(0x10, 0x8A, 0x4F) : Theme.LevelColor(100, true))
+            : reading.Charging ? Theme.AccentTextFor(lightTaskbar)
             : percent <= 15 ? Theme.LevelColor(percent.Value, false)
             : baseText;
 
         if (style != TrayIconStyle.Percent)
         {
             // Sylwetka urządzenia wypełniona jak bateria – bez osobnego paska.
-            var fill = !online ? Color.FromArgb(150, 150, 150) : Theme.LevelColor(percent ?? 0, reading.Charging);
+            var fill = !online ? Color.FromArgb(150, 150, 150) : Theme.LevelColor(percent ?? 0, reading.Charging, lightTaskbar);
             // Niski poziom: czerwony cały kontur – sam pasek wypełnienia byłby za mały, by go zauważyć.
             var outline = !online ? Color.FromArgb(160, baseText)
                 : !reading.Charging && percent <= 15 ? Theme.LevelColor(percent.Value, false)
@@ -78,7 +105,7 @@ public static class TrayIconRenderer
             g.FillRectangle(trackBrush, 0, size - barH, size, barH);
         if (percent is int p && p > 0)
         {
-            var fill = online ? Theme.LevelColor(p, reading.Charging) : Color.FromArgb(150, 150, 150);
+            var fill = online ? Theme.LevelColor(p, reading.Charging, lightTaskbar) : Color.FromArgb(150, 150, 150);
             using var fillBrush = new SolidBrush(fill);
             g.FillRectangle(fillBrush, 0, size - barH, Math.Max(1f, size * p / 100f), barH);
         }

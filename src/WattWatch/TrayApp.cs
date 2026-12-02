@@ -44,6 +44,7 @@ public sealed class TrayApp : ApplicationContext
     private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _autostartItem = null!;
     private ToggleMenuItem _lowItem = null!, _chargedItem = null!;
     private ToolStripMenuItem _notifyMenu = null!;
+    private ToolStripMenuItem _colorMenu = null!;
     private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!, _devicesMenu = null!;
     private readonly List<ToolStripItem> _cardItems = new();
     private string _cardsKey = "";
@@ -54,6 +55,7 @@ public sealed class TrayApp : ApplicationContext
     /// <param name="updateNow">„WattWatch.exe --update”: sprawdź i od razu zainstaluj nową wersję.</param>
     public TrayApp(bool updateNow = false)
     {
+        Theme.Accent = _settings.Accent;
         _sources = [_logitech, new RazerSource(), new RazerHeadsetSource(), new HyperXSource(), new XInputSource(), new BluetoothSource()];
         L.Set(_settings.Language);
         Autostart.RepairPath();
@@ -202,6 +204,20 @@ public sealed class TrayApp : ApplicationContext
         _styleMenu.DropDownItems.Add(new ToolStripSeparator());
         _styleMenu.DropDownItems.Add(GlyphItem(() => L.PinIcons, Glyphs.Pin, (_, _) => OpenUrl("ms-settings:taskbar")));
 
+        // Kolor aplikacji: kolory tęczy + biały – zmiana od razu (menu zostaje otwarte)
+        _colorMenu = GlyphItem(() => L.AppColor, "", null);
+        foreach (var c in Enum.GetValues<AccentColor>())
+        {
+            var item = Roomy(new RadioMenuItem("", c, (_, _) =>
+            {
+                _settings.Accent = c;
+                Theme.Accent = c;
+                ApplyColor();
+            }));
+            Bind(item, () => L.ColorName(c));
+            _colorMenu.DropDownItems.Add(item);
+        }
+
         _intervalMenu = GlyphItem(() => L.RefreshEvery(L.Interval(_settings.PollSeconds)), Glyphs.Clock, null);
         foreach (int secs in Settings.PollOptions)
         {
@@ -303,6 +319,7 @@ public sealed class TrayApp : ApplicationContext
             _widgetItem,
             _widgetMenu,
             _styleMenu,
+            _colorMenu,
             _intervalMenu,
             _notifyMenu,
             _autostartItem,
@@ -434,7 +451,22 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu, _notifyMenu];
+    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu, _notifyMenu, _colorMenu];
+
+    /// <summary>Nowy kolor aplikacji – menu, widget, ikony na pasku i logo przerysowane od razu.</summary>
+    private void ApplyColor()
+    {
+        _appIconCache?.Dispose();
+        _appIconCache = null;
+        _appIconKey = "";
+        _iconKeys.Clear();
+        ApplyMenuTheme();
+        foreach (var dd in new ToolStripDropDown[] { _menu }.Concat(Submenus.Select(m => m.DropDown)))
+            dd.Invalidate(true);
+        _widget?.ApplyTheme();
+        UpdateUi();
+        SaveAndRefreshMenu();
+    }
 
     /// <summary>Urządzenia widoczne na pasku / w widgecie / na kartach menu – w stałej kolejności.</summary>
     private List<DeviceSlot> VisibleSlots => OrderedSlots
@@ -828,7 +860,7 @@ public sealed class TrayApp : ApplicationContext
             {
                 // Podmenu: znacznik ✓; style ikon dodatkowo z podglądem ikony.
                 dm.ShowCheckMargin = true;
-                dm.ShowImageMargin = strip == _styleMenu.DropDown;
+                dm.ShowImageMargin = strip == _styleMenu.DropDown || strip == _colorMenu.DropDown;
             }
             if (strip != _menu)
                 strip.Renderer = _menu.Renderer;
@@ -851,6 +883,24 @@ public sealed class TrayApp : ApplicationContext
             {
                 FluentMenu.SetGlyph(item, img);
             }
+        }
+
+        // Kropka w kolorze przy każdej opcji koloru (odcień na bieżące tło menu).
+        foreach (var item in _colorMenu.DropDownItems.OfType<RadioMenuItem>())
+        {
+            var old = item.Image;
+            var dot = new Bitmap(px, px);
+            using (var g = Graphics.FromImage(dot))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using var b = new SolidBrush(Theme.AccentFor(_palette.Light, (AccentColor)item.Tag!));
+                g.FillEllipse(b, px * 0.15f, px * 0.15f, px * 0.7f, px * 0.7f);
+                using var ring = new Pen(_palette.Border, 1);
+                g.DrawEllipse(ring, px * 0.15f, px * 0.15f, px * 0.7f, px * 0.7f);
+            }
+            item.Image = dot;
+            item.ImageScaling = ToolStripItemImageScaling.None;
+            old?.Dispose();
         }
 
         // Podgląd każdego stylu ikony – tak, jak będzie wyglądał na pasku.
@@ -890,6 +940,8 @@ public sealed class TrayApp : ApplicationContext
             item.Checked = item.Tag is WidgetStyle ws ? ws == _settings.WidgetStyle : (int)item.Tag! == _settings.WidgetTransparency;
         foreach (var item in _intervalMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (int)item.Tag! == _settings.PollSeconds;
+        foreach (var item in _colorMenu.DropDownItems.OfType<RadioMenuItem>())
+            item.Checked = (AccentColor)item.Tag! == _settings.Accent;
         _intervalMenu.Text = L.RefreshEvery(L.Interval(_settings.PollSeconds));
     }
 
@@ -1168,7 +1220,7 @@ public sealed class TrayApp : ApplicationContext
                 if (!_icons.TryGetValue(slot.Id, out var icon))
                     _icons[slot.Id] = icon = NewIcon();
                 var r = slot.Reading;
-                string key = $"{r.State}|{r.Percent}|{r.Charging}|{slot.LastKnownPercent}|{slot.Kind}|{light}|{_settings.IconStyle}|{size}";
+                string key = $"{r.State}|{r.Percent}|{r.Charging}|{slot.LastKnownPercent}|{slot.Kind}|{light}|{_settings.IconStyle}|{size}|{Theme.Accent}";
                 if (!_iconKeys.TryGetValue(slot.Id, out var oldKey) || oldKey != key)
                 {
                     var old = icon.Icon;
@@ -1213,8 +1265,8 @@ public sealed class TrayApp : ApplicationContext
             ? visible.Where(s => s.Online && s.Reading.Percent is not null).MinBy(s => s.Reading.Percent)
             : null; // „tylko logo” albo brak urządzeń – samo logo
 
-        string key = lowest is null ? "app"
-            : $"{lowest.Reading.Percent}|{lowest.Reading.Charging}|{light}|{_settings.IconStyle}|{size}";
+        string key = lowest is null ? $"app|{Theme.Accent}"
+            : $"{lowest.Reading.Percent}|{lowest.Reading.Charging}|{light}|{_settings.IconStyle}|{size}|{Theme.Accent}";
         if (key != _appIconKey)
         {
             var old = _appIcon!.Icon;
@@ -1247,14 +1299,7 @@ public sealed class TrayApp : ApplicationContext
     /// Logo WattWatch (błyskawica) – pokazywane, gdy nie ma żadnego włączonego urządzenia.
     /// Wczytywane z wbudowanego app.ico w dokładnym rozmiarze ikony paska (ostre, bez skalowania).
     /// </summary>
-    private static Icon AppIcon => _appIconCache ??= LoadAppIcon();
-
-    private static Icon LoadAppIcon()
-    {
-        int size = TrayIconRenderer.IconSize;
-        using var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("WattWatch.app.ico");
-        return stream is null ? SystemIcons.Application : new Icon(stream, size, size);
-    }
+    private static Icon AppIcon => _appIconCache ??= TrayIconRenderer.RenderLogo(Theme.AccentFor(false));
 
     private void OnUserPreferenceChanged(object? sender, UserPreferenceChangedEventArgs e)
     {

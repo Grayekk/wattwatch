@@ -57,6 +57,7 @@ Po najechaniu dymek pokazuje „Mysz: 72%” / „Słuchawki: 49%”.
 - przezroczystość 0–50%, opcjonalnie zawsze na wierzchu,
 - **zapamiętuje położenie** – stoi dokładnie tam, gdzie go postawisz (także na pasku drugiego monitora),
 - **blokada położenia**, żeby go przypadkiem nie przesunąć,
+- **kolor aplikacji**: zielony, czerwony, pomarańczowy, żółty, niebieski, indygo, fioletowy albo biały (menu → *Kolor aplikacji*),
 - **chowanie po najechaniu** – widget znika pod kursorem i przepuszcza kliknięcia do okna pod spodem (z **Ctrl** zostaje, żeby go przesunąć).
 
 **Do tego:**
@@ -179,6 +180,7 @@ Hover for “Mouse: 72%” / “Headset: 49%”.
 - 0–50% transparency, optional always-on-top,
 - **remembers its position** – stays exactly where you put it (even on a second monitor's taskbar),
 - **position lock** so you don't move it by accident,
+- **app color**: green, red, orange, yellow, blue, indigo, violet or white (menu → *App color*),
 - **hide on hover** – the widget disappears under the cursor and lets clicks through to the window below (hold **Ctrl** to keep it, e.g. to move it).
 
 **Also:**
