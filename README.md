@@ -94,7 +94,7 @@ i uruchom. Plik nie jest podpisany certyfikatem – SmartScreen może pokazać �
 | **Razer** – słuchawki BlackShark V2 Pro (2023) | odbiornik 2.4 GHz | ✅ |
 | **Razer** – myszy i klawiatury (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow… ~90 modeli) | HyperSpeed / dock / kabel | – |
 | **MCHOSE** – myszy M7 / L7 / A7, A7 V2 Pro / Ultra, G7, A5 Pro Max | odbiornik 2.4 GHz / kabel | – |
-| **HyperX** – słuchawki Cloud III S Wireless | odbiornik USB | – |
+| **HyperX** – słuchawki Cloud III S Wireless | odbiornik USB | ✅ |
 | **Pady Xbox** (Series X\|S, One, Elite) – 4 poziomy (≈) | Xbox Wireless Adapter / USB | – |
 | **Bluetooth** – słuchawki, douszne, myszy, klawiatury, pady | Bluetooth | ✅ QCY MeloBuds N70 |
 
@@ -209,7 +209,7 @@ put it somewhere permanent and run it. The file isn't code-signed – SmartScree
 | **Razer** BlackShark V2 Pro (2023) headset | 2.4 GHz receiver | ✅ |
 | **Razer** mice & keyboards (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow… ~90 models) | HyperSpeed / dock / cable | – |
 | **MCHOSE** mice M7 / L7 / A7, A7 V2 Pro / Ultra, G7, A5 Pro Max | 2.4 GHz receiver / cable | – |
-| **HyperX** Cloud III S Wireless headset | USB dongle | – |
+| **HyperX** Cloud III S Wireless headset | USB dongle | ✅ |
 | **Xbox controllers** (Series X\|S, One, Elite) – 4 levels (≈) | Xbox Wireless Adapter / USB | – |
 | **Bluetooth** headsets, earbuds, mice, keyboards, controllers | Bluetooth | ✅ QCY MeloBuds N70 |
 
