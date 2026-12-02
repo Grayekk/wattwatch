@@ -12,13 +12,13 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <Version>1.6.1</Version>
     <Product>WattWatch</Product>
-    <Description>Poziom baterii myszy Logitech i sĹ‚uchawek Razer w zasobniku systemowym</Description>
+    <Description>WattWatch – battery levels of wireless mice, keyboards, headsets and controllers next to the Windows clock</Description>
     <Copyright>MIT License</Copyright>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
 
-    <!-- Mniejsze zuĹĽycie pamiÄ™ci (aplikacja caĹ‚y czas siedzi w zasobniku):
-         bez ICU, bez wspĂłĹ‚bieĹĽnego GC i bez dynamicznego PGO. Zmierzone: ~13 MB pamiÄ™ci prywatnej.
-         Uwaga: NIE wĹ‚Ä…czaÄ‡ EnableCompressionInSingleFile â€“ rozpakowanie do RAM to +40 MB. -->
+    <!-- Mniejsze zużycie pamięci (aplikacja cały czas siedzi w zasobniku):
+         bez ICU, bez współbieżnego GC i bez dynamicznego PGO. Zmierzone: ~13 MB pamięci prywatnej.
+         Uwaga: NIE włączać EnableCompressionInSingleFile – rozpakowanie do RAM to +40 MB. -->
     <InvariantGlobalization>true</InvariantGlobalization>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <TieredPGO>false</TieredPGO>
