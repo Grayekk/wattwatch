@@ -83,22 +83,3 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
-
-  # Nowa wersja w winget (microsoft/winget-pkgs) – PR otwierany automatycznie po każdym wydaniu.
-  # Działa dopiero, gdy pakiet Grayekk.WattWatch jest już w winget i jest sekret WINGET_TOKEN
-  # (klasyczny PAT z zakresem public_repo + fork winget-pkgs na koncie). Szczegóły: docs/WINGET.md
-  winget:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    env:
-      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
-    steps:
-      - name: Zgłoszenie do winget
-        if: env.WINGET_TOKEN != ''
-        uses: vedantmgoyal9/winget-releaser@main
-        with:
-          identifier: Grayekk.WattWatch
-          release-tag: ${{ github.ref_name }}
-          installers-regex: 'WattWatch\.zip$'
-          token: ${{ secrets.WINGET_TOKEN }}
