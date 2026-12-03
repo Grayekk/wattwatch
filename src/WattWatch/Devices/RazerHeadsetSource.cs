@@ -14,7 +14,7 @@ public sealed class RazerHeadsetSource : IDeviceSource
     private const byte TypeRemote = 0x02;
     private const byte TypeQuery = 0x03;
     private const byte CmdRemote = 0xE1;
-    private const byte CmdBattery = 0x21;
+    internal const byte CmdBattery = 0x21;
     private const byte CmdCharging = 0x2A;
 
     private static readonly Dictionary<ushort, string> Models = new()
@@ -78,13 +78,16 @@ public sealed class RazerHeadsetSource : IDeviceSource
                 var r = dev.Read(left);
                 if (r is null)
                     break;
-                // Odpowiedź: [12]=echo komendy, [13]=0x01 (ACK), [14]=długość, [15..]=dane
-                if (r.Length > 15 && r[0] == ReportId && r[12] == cmd && r[13] == 0x01)
-                    return r[15];
+                if (ParseReply(r, cmd) is { } v)
+                    return v;
             }
         }
         return null;
     }
+
+    /// <summary>Odpowiedź: [12]=echo komendy, [13]=0x01 (ACK), [14]=długość, [15..]=dane.</summary>
+    internal static int? ParseReply(byte[] r, byte cmd) =>
+        r.Length > 15 && r[0] == ReportId && r[12] == cmd && r[13] == 0x01 ? r[15] : null;
 
     private static void SetRemote(HidDevice dev, bool on)
     {

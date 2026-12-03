@@ -26,6 +26,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="app.ico" />
+    <!-- testy dekoderów (tests/WattWatch.Tests) widzą metody internal -->
+    <InternalsVisibleTo Include="WattWatch.Tests" />
   </ItemGroup>
 
 </Project>

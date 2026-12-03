@@ -104,6 +104,14 @@
   .tag { font-size: 11.5px; font-weight: 600; color: var(--accent); background: rgba(61,214,140,.12); border-radius: 99px; padding: 1px 8px; }
   .tag.new { color: #8fb4ff; background: rgba(110,150,255,.14); }
   .note { margin-top: 22px; font-size: 14px; color: var(--muted); }
+  .tested { margin-top: 26px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .tested[hidden] { display: none; }
+  .tested-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+  .tested-head b { font-size: 26px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .tested-head a { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--accent); }
+  .tested ul { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tested li { font-size: 13px; border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; color: var(--muted); }
+  .tested li b { color: var(--text); font-weight: 600; }
 
   /* menu */
   .menu-row { display: grid; grid-template-columns: auto 1fr; gap: 40px; align-items: center; }
@@ -262,6 +270,14 @@
         <div class="brand-card"><h3>Xbox · Bluetooth <span class="tag">✓ <span data-l="pl">sprawdzone</span><span data-l="en">tested</span></span></h3>
           <p><span data-l="pl">Pady Xbox i zgodne; wszystko na Bluetooth, czego baterię zna Windows (np. słuchawki douszne)</span><span data-l="en">Xbox and compatible controllers; any Bluetooth device whose battery Windows knows (e.g. earbuds)</span></p></div>
       </div>
+      <div class="tested" id="tested" hidden>
+        <div class="tested-head">
+          <b id="tested-count"></b>
+          <span><span data-l="pl">modeli sprawdzonych na prawdziwym sprzęcie</span><span data-l="en">models confirmed on real hardware</span><span id="tested-users"></span></span>
+          <a id="tested-join" href="https://github.com/Grayekk/wattwatch/issues/1"><span data-l="pl">Masz inne? Zostań testerem →</span><span data-l="en">Have another? Become a tester →</span></a>
+        </div>
+        <ul id="tested-list"></ul>
+      </div>
       <p class="note"><span data-l="pl">Protokoły według dokumentacji i sprawdzonych projektów open source (Solaar, OpenRazer, HeadsetControl, sterowniki Linuksa, SDL, HaloBattery). Twoje urządzenie nie działa? Menu → <i>Urządzenia → Moje urządzenie nie działa…</i> przygotuje zgłoszenie do <a href="https://github.com/Grayekk/wattwatch/issues">Issues</a>.</span><span data-l="en">Protocols follow documentation and proven open-source projects (Solaar, OpenRazer, HeadsetControl, Linux drivers, SDL, HaloBattery). Yours doesn't work? Menu → <i>Devices → My device isn't supported…</i> prepares an <a href="https://github.com/Grayekk/wattwatch/issues">issue</a>.</span></p>
     </div>
   </section>
@@ -342,6 +358,38 @@
     fetch('https://api.github.com/repos/Grayekk/wattwatch/releases/latest')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j.tag_name) document.getElementById('ver').textContent = 'WattWatch ' + j.tag_name; })
+      .catch(function () {});
+
+    // modele potwierdzone na sprzęcie (docs/tested.json); bez pliku sekcja zostaje ukryta
+    function bi(pl, en) {
+      var f = document.createDocumentFragment();
+      [['pl', pl], ['en', en]].forEach(function (p) {
+        var s = document.createElement('span');
+        s.setAttribute('data-l', p[0]);
+        s.textContent = p[1];
+        f.appendChild(s);
+      });
+      return f;
+    }
+    fetch('tested.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.devices || !j.devices.length) return;
+        var users = j.devices.filter(function (d) { return d.by && d.by !== 'author'; }).length;
+        document.getElementById('tested-count').textContent = j.devices.length;
+        if (users) document.getElementById('tested-users').appendChild(bi(' · ' + users + ' przez użytkowników', ' · ' + users + ' by users'));
+        if (j.testersIssue) document.getElementById('tested-join').href = 'https://github.com/Grayekk/wattwatch/issues/' + j.testersIssue;
+        var list = document.getElementById('tested-list');
+        j.devices.forEach(function (d) {
+          var li = document.createElement('li');
+          var b = document.createElement('b');
+          b.textContent = d.brand === 'Bluetooth' ? d.model : d.brand + ' ' + d.model;
+          li.appendChild(b);
+          li.appendChild(document.createTextNode(' · ' + d.connection));
+          list.appendChild(li);
+        });
+        document.getElementById('tested').hidden = false;
+      })
       .catch(function () {});
   })();
 </script>

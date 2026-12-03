@@ -106,7 +106,7 @@ public sealed class MchoseSource : IDeviceSource
         return null;
     }
 
-    private static (int Level, bool Charging, ushort Model)? ParseStatus(byte[] r)
+    internal static (int Level, bool Charging, ushort Model)? ParseStatus(byte[] r)
     {
         if (r.Length < 13 || (r[0] != 0x11 && r[0] != 0x12) || r[1] != (CmdStatus ^ 0xFF))
             return null;
@@ -141,20 +141,22 @@ public sealed class MchoseSource : IDeviceSource
                 var deadline = Environment.TickCount64 + 600;
                 while (result is null && Environment.TickCount64 < deadline)
                 {
-                    var r = dev.Read(50);
-                    if (r is null)
-                        continue;
-                    // nagłówek AA 30 – z bajtem numeru raportu na początku albo bez
-                    int at = r.Length > 1 && r[0] == 0xAA && r[1] == 0x30 ? 0
-                        : r.Length > 2 && r[1] == 0xAA && r[2] == 0x30 ? 1 : -1;
-                    if (at >= 0 && r.Length > at + 9 && r[at + 8] <= 100)
-                        result = (r[at + 8], r[at + 9] != 0);
+                    if (dev.Read(50) is { } r)
+                        result = ParseG7(r);
                 }
             }
         }
         reports.Add(new DeviceReport("mchose:g7", name, DeviceKind.Mouse, result is (int lvl, bool ch)
             ? new BatteryReading(DeviceState.Online, lvl, ch, name)
             : BatteryReading.Offline(name)));
+    }
+
+    /// <summary>Odpowiedź G7: nagłówek AA 30 (z bajtem numeru raportu na początku albo bez), [8] poziom, [9] ładowanie.</summary>
+    internal static (int, bool)? ParseG7(byte[] r)
+    {
+        int at = r.Length > 1 && r[0] == 0xAA && r[1] == 0x30 ? 0
+            : r.Length > 2 && r[1] == 0xAA && r[2] == 0x30 ? 1 : -1;
+        return at >= 0 && r.Length > at + 9 && r[at + 8] <= 100 ? (r[at + 8], r[at + 9] != 0) : null;
     }
 
     // ───────────── A5 Pro Max (2023:F013 / F015 / F019) ─────────────
@@ -194,7 +196,7 @@ public sealed class MchoseSource : IDeviceSource
         }
     }
 
-    private static (int, bool)? ParseA5(byte[] r)
+    internal static (int, bool)? ParseA5(byte[] r)
     {
         int at = r.Length > 0 && r[0] == 0xA1 ? 0 : r.Length > 1 && r[1] == 0xA1 ? 1 : -1;
         if (at < 0 || r.Length < at + 8 || r[at + 4] != 0x00 || r[at + 5] != 0x83)

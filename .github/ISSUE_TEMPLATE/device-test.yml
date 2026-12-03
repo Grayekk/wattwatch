@@ -1,0 +1,54 @@
+name: "🔋 Raport z testu urządzenia / Device test report"
+description: "Sprawdziłeś WattWatch ze swoim urządzeniem? Daj znać – działa czy nie. / Tried WattWatch with your device? Tell us whether it works."
+labels: ["testers"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dziękujemy! Każdy raport – także „działa” – pozwala oznaczyć model jako ✅ sprawdzony.
+        Thank you! Every report – including “it works” – lets us mark the model as ✅ tested.
+  - type: input
+    id: model
+    attributes:
+      label: "Model urządzenia / Device model"
+      placeholder: "np. / e.g. SteelSeries Arctis Nova 7"
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: "Połączenie / Connection"
+      options:
+        - "Odbiornik / dongle (2.4 GHz)"
+        - "Kabel USB / USB cable"
+        - "Bluetooth"
+        - "Stacja bazowa / base station"
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: "Wynik / Result"
+      options:
+        - "✅ Działa – poziom zgadza się z aplikacją producenta / Works – level matches vendor software"
+        - "⚠️ Działa częściowo (np. brak ładowania, zły poziom) / Partly works (e.g. no charging, wrong level)"
+        - "❌ Nie widać urządzenia albo brak poziomu / Device missing or no level"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Wersja WattWatch / WattWatch version"
+      placeholder: "1.7.0"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: "Szczegóły / Details"
+      description: |
+        Co pokazuje WattWatch, a co aplikacja producenta? Przy problemie: menu → Urządzenia → „Moje urządzenie nie działa…”
+        skopiuje raport diagnostyczny – wklej go tutaj.
+        What does WattWatch show vs. the vendor app? If something's wrong: menu → Devices → “My device isn't supported…”
+        copies a diagnostic report – paste it here.
+      render: text

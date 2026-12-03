@@ -87,7 +87,7 @@ public sealed class SwitchSource : IDeviceSource
     }
 
     /// <summary>Poziom 0..8 → 0 / 25 / 50 / 75 / 100% (przybliżony, jak w SDL).</summary>
-    private static BatteryReading Reading(byte b, string name)
+    internal static BatteryReading Reading(byte b, string name)
     {
         int nibble = b >> 4;
         int level = Math.Min(nibble & 0x0E, 8);

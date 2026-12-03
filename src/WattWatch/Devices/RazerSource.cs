@@ -112,7 +112,7 @@ public sealed class RazerSource : IDeviceSource
                             continue;
                         var (cst, craw) = Query(dev, tid, 0x07, 0x84);
                         bool charging = cst == StatusOk && craw is > 0;
-                        reading = new BatteryReading(DeviceState.Online, (int)Math.Round(raw.Value / 255.0 * 100), charging, name);
+                        reading = new BatteryReading(DeviceState.Online, ToPercent(raw.Value), charging, name);
                         if (!_working.TryGetValue(pid, out w) || w.Path != col.Path || w.Tid != tid)
                             Log.Write($"Razer: {name} odpowiada (PID {pid:X4}, transaction id {tid:X2})");
                         _working[pid] = (col.Path, tid);
@@ -132,8 +132,11 @@ public sealed class RazerSource : IDeviceSource
         return reports;
     }
 
-    /// <summary>Wysyła komendę i czeka na odpowiedź (do ~1 s, dopóki urządzenie jest „zajęte”). → (status, arg[1])</summary>
-    private static (byte? Status, int? Value) Query(HidDevice dev, byte tid, byte cmdClass, byte cmdId)
+    /// <summary>Poziom 0..255 → procent.</summary>
+    internal static int ToPercent(int raw) => (int)Math.Round(raw / 255.0 * 100);
+
+    /// <summary>Raport feature z komendą (z bajtem Report ID 0 na początku) i sumą kontrolną XOR bajtów 2..87.</summary>
+    internal static byte[] BuildRequest(byte tid, byte cmdClass, byte cmdId)
     {
         var req = new byte[ReportLength];
         req[1 + 1] = tid;        // +1: bajt Report ID na początku
@@ -144,7 +147,13 @@ public sealed class RazerSource : IDeviceSource
         for (int i = 2; i < 88; i++)
             crc ^= req[1 + i];
         req[1 + 88] = crc;
+        return req;
+    }
 
+    /// <summary>Wysyła komendę i czeka na odpowiedź (do ~1 s, dopóki urządzenie jest „zajęte”). → (status, arg[1])</summary>
+    private static (byte? Status, int? Value) Query(HidDevice dev, byte tid, byte cmdClass, byte cmdId)
+    {
+        var req = BuildRequest(tid, cmdClass, cmdId);
         if (!dev.SetFeature(req))
             return (null, null);
 

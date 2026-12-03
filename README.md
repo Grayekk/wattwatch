@@ -111,8 +111,9 @@ i uruchom. Plik nie jest podpisany certyfikatem – SmartScreen może pokazać �
 WattWatch sam go nie przełącza, bo wtedy gry na DirectInput przestają widzieć pada.
 
 „–” = zrobione według dokumentacji i sprawdzonych projektów (OpenRazer, Solaar, HeadsetControl, sterowniki Linuksa,
-SDL, HaloBattery), ale jeszcze bez testu na prawdziwym sprzęcie. Masz takie urządzenie albo Twoje nie działa?
-Menu → *Urządzenia → Moje urządzenie nie działa…* skopiuje opis do zgłoszenia w [Issues](../../issues).
+SDL, HaloBattery), ale jeszcze bez testu na prawdziwym sprzęcie. **Masz takie urządzenie? Zostań testerem** –
+wystarczy [krótki raport z testu](../../issues/new?template=device-test.yml), także gdy wszystko działa.
+Twoje nie działa? Menu → *Urządzenia → Moje urządzenie nie działa…* skopiuje opis do zgłoszenia w [Issues](../../issues).
 
 <details><summary>🔒 Prywatność i pliki</summary>
 
@@ -237,8 +238,9 @@ put it somewhere permanent and run it. The file isn't code-signed – SmartScree
 turns it on. WattWatch doesn't switch it itself, because DirectInput games then stop seeing the controller.
 
 “–” = implemented from documentation and proven projects (OpenRazer, Solaar, HeadsetControl, Linux drivers, SDL,
-HaloBattery), not yet tested on real hardware. Got one, or yours doesn't work? Menu → *Devices → My device isn't supported…* copies a
-description for an [issue](../../issues).
+HaloBattery), not yet tested on real hardware. **Got one? Become a tester** – a
+[short test report](../../issues/new?template=device-test.yml) is enough, also when everything works.
+Yours doesn't work? Menu → *Devices → My device isn't supported…* copies a description for an [issue](../../issues).
 
 <details><summary>🔒 Privacy & files</summary>
 

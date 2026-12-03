@@ -153,21 +153,21 @@ public sealed class SteelSeriesSource : IDeviceSource
 
     // ───────────── słuchawki na wymianie B0 ─────────────
 
-    private static (int, bool, bool)? Nova7(byte[] r) =>
+    internal static (int, bool, bool)? Nova7(byte[] r) =>
         // bajt łącza musi mówić „połączone” – przy wyłączonych słuchawkach odbiornik powtarza stary poziom
         r.Length < 4 || r[0] != 0xB0 || r[1] != 0x03 || r[3] == 0x00 || !Valid(r[2]) ? null : (r[2], r[3] is 0x01 or 0x02, false);
 
-    private static (int, bool, bool)? Nova7Steps(byte[] r) =>
+    internal static (int, bool, bool)? Nova7Steps(byte[] r) =>
         Nova7(r) is var (lvl, ch, _) && Valid(lvl, 4) ? (lvl * 25, ch, true) : null;
 
-    private static (int, bool, bool)? Nova5(byte[] r) =>
+    internal static (int, bool, bool)? Nova5(byte[] r) =>
         r.Length < 5 || r[0] != 0xB0 || r[1] == 0x02 || !Valid(r[3]) ? null : (r[3], r[4] == 0x01, false);
 
-    private static (int, bool, bool)? Arctis7Plus(byte[] r) =>
+    internal static (int, bool, bool)? Arctis7Plus(byte[] r) =>
         r.Length < 4 || r[0] != 0xB0 || r[1] == 0x01 || !Valid(r[2], 4) ? null : (r[2] * 25, r[3] == 0x01, true);
 
     /// <summary>Niższy poziom z wyjętych z etui słuchawek (w etui każda podaje 0%).</summary>
-    private static (int, bool, bool)? GameBuds(byte[] r)
+    internal static (int, bool, bool)? GameBuds(byte[] r)
     {
         if (r.Length < 7 || r[0] != 0xB0)
             return null;
@@ -194,7 +194,7 @@ public sealed class SteelSeriesSource : IDeviceSource
     }
 
     /// <summary>Rival 3 Wireless: AA &lt;poziom&gt; ? &lt;ładowanie&gt; albo (rivalcfg) &lt;poziom&gt; ? &lt;ładowanie 0/1&gt;.</summary>
-    private static (int, bool, bool)? ParseRival(byte[] r)
+    internal static (int, bool, bool)? ParseRival(byte[] r)
     {
         if (r.Length >= 4 && r[0] == 0xAA)
             return Valid(r[1]) ? (r[1], r[3] != 0, false) : null;
@@ -202,7 +202,7 @@ public sealed class SteelSeriesSource : IDeviceSource
     }
 
     /// <summary>Aerox: D2 &lt;bit 7 = ładowanie, 1..21 = (n-1)·5%, powyżej 21 = procent&gt;; 0 = uśpiona.</summary>
-    private static (int, bool, bool)? ParseAerox(byte[] r)
+    internal static (int, bool, bool)? ParseAerox(byte[] r)
     {
         if (r.Length < 2 || r[0] != 0xD2)
             return null;
@@ -258,10 +258,10 @@ public sealed class SteelSeriesSource : IDeviceSource
 
     private static Func<byte[], bool> Echo(byte a, byte b) => r => r.Length >= 4 && r[0] == a && r[1] == b;
 
-    private static (int, bool, bool)? Arctis1(Func<byte[], Func<byte[], bool>, byte[]?> ask) =>
+    internal static (int, bool, bool)? Arctis1(Func<byte[], Func<byte[], bool>, byte[]?> ask) =>
         ask([0x06, 0x12], Echo(0x06, 0x12)) is { } r && r[2] != 0x01 && Valid(r[3]) ? (r[3], false, false) : null;
 
-    private static (int, bool, bool)? Arctis7_2018(Func<byte[], Func<byte[], bool>, byte[]?> ask)
+    internal static (int, bool, bool)? Arctis7_2018(Func<byte[], Func<byte[], bool>, byte[]?> ask)
     {
         if (ask([0x06, 0x14], Echo(0x06, 0x14)) is not { } link || link[2] != 0x03)
             return null;
@@ -269,10 +269,10 @@ public sealed class SteelSeriesSource : IDeviceSource
     }
 
     /// <summary>Przy wyłączonych słuchawkach poziom to 0 – więc 0 znaczy „brak odczytu”.</summary>
-    private static (int, bool, bool)? Arctis7(Func<byte[], Func<byte[], bool>, byte[]?> ask) =>
+    internal static (int, bool, bool)? Arctis7(Func<byte[], Func<byte[], bool>, byte[]?> ask) =>
         ask([0x06, 0x18], Echo(0x06, 0x18)) is { } r && r[2] != 0 && Valid(r[2]) ? (r[2], false, false) : null;
 
-    private static (int, bool, bool)? Arctis9(Func<byte[], Func<byte[], bool>, byte[]?> ask)
+    internal static (int, bool, bool)? Arctis9(Func<byte[], Func<byte[], bool>, byte[]?> ask)
     {
         var r = ask([0x00, 0x20], x => x.Length >= 5 && x[0] is 0xAA or 0x55);
         if (r is null || r[0] != 0xAA || r[1] != 0x01)
@@ -281,7 +281,7 @@ public sealed class SteelSeriesSource : IDeviceSource
         return ((raw - 0x64) * 100 / (0x9A - 0x64), r[4] == 0x01, false);
     }
 
-    private static (int, bool, bool)? ProWireless(Func<byte[], Func<byte[], bool>, byte[]?> ask)
+    internal static (int, bool, bool)? ProWireless(Func<byte[], Func<byte[], bool>, byte[]?> ask)
     {
         var pad = new byte[29];
         var state = ask([0x41, 0xAA, .. pad], r => r.Length >= 1 && r[0] is 0x02 or 0x04);
@@ -291,7 +291,7 @@ public sealed class SteelSeriesSource : IDeviceSource
     }
 
     /// <summary>Nova Pro Wireless: 06 B0 → [6] poziom 0..8, [15] stan 01 wył. / 02 ładuje / 08 bateria.</summary>
-    private static (int, bool, bool)? NovaPro(Func<byte[], Func<byte[], bool>, byte[]?> ask)
+    internal static (int, bool, bool)? NovaPro(Func<byte[], Func<byte[], bool>, byte[]?> ask)
     {
         var r = ask([0x06, 0xB0], x => x.Length >= 16 && x[15] is 0x01 or 0x02 or 0x08);
         if (r is null || r[15] == 0x01 || !Valid(r[6], 8))

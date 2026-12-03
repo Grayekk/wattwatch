@@ -19,7 +19,7 @@ public sealed class HyperXSource : IDeviceSource
 {
     private const ushort VendorId = 0x03F0; // HP (właściciel marki HyperX)
     private const byte ReportId = 0x0C, NotificationId = 0x0D;
-    private const byte CmdBattery = 0x06, CmdCharging = 0x48;
+    internal const byte CmdBattery = 0x06, CmdCharging = 0x48;
     private const string Name = "HyperX Cloud III S Wireless";
 
     private static readonly HashSet<ushort> Pids = [0x02CC, 0x06BE];
@@ -102,19 +102,29 @@ public sealed class HyperXSource : IDeviceSource
         {
             foreach (var d in open)
             {
-                var r = d.Read(15);
-                if (r is not { Length: >= 7 })
-                    continue;
-                if (r[0] == ReportId && r[5] == cmd)
-                    return r[6] == 0xFF ? null : r[6];
-                // powiadomienie wysłane przez słuchawki w tym samym czasie
-                if (r[0] == NotificationId && cmd == CmdBattery && r[4] == 1 && r[5] <= 100)
-                    return r[5];
-                if (r[0] == NotificationId && cmd == CmdCharging && r[4] == 10)
-                    return r[5];
+                if (d.Read(15) is { } r && ParseReply(r, cmd) is var (matched, value) && matched)
+                    return value;
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Czy raport jest odpowiedzią na <paramref name="cmd"/> (albo powiadomieniem o tym samym) i jaka wartość
+    /// (null = słuchawki nie podały wartości).
+    /// </summary>
+    internal static (bool Matched, int? Value) ParseReply(byte[] r, byte cmd)
+    {
+        if (r.Length < 7)
+            return (false, null);
+        if (r[0] == ReportId && r[5] == cmd)
+            return (true, r[6] == 0xFF ? null : r[6]);
+        // powiadomienie wysłane przez słuchawki w tym samym czasie
+        if (r[0] == NotificationId && cmd == CmdBattery && r[4] == 1 && r[5] <= 100)
+            return (true, r[5]);
+        if (r[0] == NotificationId && cmd == CmdCharging && r[4] == 10)
+            return (true, r[5]);
+        return (false, null);
     }
 
     public void Dispose() { }

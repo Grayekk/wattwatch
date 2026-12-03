@@ -1,0 +1,10 @@
+{
+  "_info": "Modele potwierdzone na prawdziwym sprzęcie. Strona (index.html) liczy je i pokazuje. Nowe potwierdzenie: dopisz wpis; by = 'author' albo login GitHuba testera, issue = numer zgłoszenia.",
+  "testersIssue": 1,
+  "devices": [
+    { "brand": "Logitech", "model": "G Pro X Superlight 2", "connection": "LIGHTSPEED", "by": "author", "version": "1.7.0" },
+    { "brand": "Razer", "model": "BlackShark V2 Pro (2023)", "connection": "2.4 GHz", "by": "author", "version": "1.7.0" },
+    { "brand": "HyperX", "model": "Cloud III S Wireless", "connection": "USB dongle", "by": "author", "version": "1.7.0" },
+    { "brand": "Bluetooth", "model": "QCY MeloBuds N70", "connection": "Bluetooth", "by": "author", "version": "1.7.0" }
+  ]
+}

@@ -93,10 +93,23 @@ public sealed class EightBitDoSource : IDeviceSource
         {
             if (dev.Read(150) is not { } r)
                 continue;
-            if (r.Length > 18 && r[0] == 0x02 && r[1] == 0x04 && r[2] == 0x04 && r[3] == 0x00 && r[4] == 0x21 && r[5] == 0x01)
-                return r[18] <= 100 ? r[18] : null;
+            if (IsDongleReply(r))
+                return ParseDongle(r);
         }
         return null; // pad wyłączony – odbiornik nie odpowiada
+    }
+
+    /// <summary>Odpowiedź odbiornika Ultimate 2: <c>02 04 04 00 21 01 …</c>, bajt 18 = procent.</summary>
+    internal static bool IsDongleReply(byte[] r) =>
+        r.Length > 18 && r[0] == 0x02 && r[1] == 0x04 && r[2] == 0x04 && r[3] == 0x00 && r[4] == 0x21 && r[5] == 0x01;
+
+    internal static int? ParseDongle(byte[] r) => IsDongleReply(r) && r[18] <= 100 ? r[18] : null;
+
+    /// <summary>Bajt 14 rozszerzonego raportu: bity 0–6 = procent, bit 7 = ładowanie; 0 = dopełnienie, nie 0%.</summary>
+    internal static (int Level, bool Charging)? ParseExtended(byte b)
+    {
+        int level = b & 0x7F;
+        return level is >= 1 and <= 100 ? (level, (b & 0x80) != 0) : null;
     }
 
     /// <summary>Tylko nasłuch rozszerzonego raportu; zero w bajcie 14 to dopełnienie zwykłego raportu, nie 0%.</summary>
@@ -114,9 +127,8 @@ public sealed class EightBitDoSource : IDeviceSource
         {
             if (dev.Read(200) is not { } r || r.Length <= BatteryByte || r[0] != rid)
                 continue;
-            int level = r[BatteryByte] & 0x7F;
-            if (level is >= 1 and <= 100)
-                return new BatteryReading(DeviceState.Online, level, (r[BatteryByte] & 0x80) != 0, name);
+            if (ParseExtended(r[BatteryByte]) is var (level, charging))
+                return new BatteryReading(DeviceState.Online, level, charging, name);
         }
         return new BatteryReading(DeviceState.Online, Name: name, Note: L.LevelWithSteam);
     }

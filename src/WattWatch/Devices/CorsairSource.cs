@@ -161,12 +161,19 @@ public sealed class CorsairSource : IDeviceSource
         {
             if (dev.Read(150) is not { } raw)
                 continue;
-            var r = HidDevice.Unprefixed(raw);
-            if (r.Length >= 5 && r[0] == child && r[1] == CmdGet && r[2] == 0x00)
-                return r[3] | r[4] << 8;
-            if (r.Length >= 6 && r[0] == 0x01 && r[1] == child && r[2] == CmdGet && r[3] == 0x00)
-                return r[4] | r[5] << 8;
+            if (ParseBragi(HidDevice.Unprefixed(raw), child) is { } v)
+                return v;
         }
+        return null;
+    }
+
+    /// <summary>Odpowiedź bragi: <c>&lt;trasa-8&gt; 02 00 &lt;wartość LE&gt;</c>, Virtuoso z raportem 01 na początku.</summary>
+    internal static int? ParseBragi(byte[] r, int child)
+    {
+        if (r.Length >= 5 && r[0] == child && r[1] == CmdGet && r[2] == 0x00)
+            return r[3] | r[4] << 8;
+        if (r.Length >= 6 && r[0] == 0x01 && r[1] == child && r[2] == CmdGet && r[3] == 0x00)
+            return r[4] | r[5] << 8;
         return null;
     }
 
@@ -185,7 +192,7 @@ public sealed class CorsairSource : IDeviceSource
     }
 
     /// <summary>64 00 &lt;poziom | 0x80 mikrofon&gt; B1 &lt;stan&gt;: 0 brak słuchawek, 1/2 bateria, 4/5 ładowanie.</summary>
-    private static (int, bool)? ParseVoid(byte[] r)
+    internal static (int, bool)? ParseVoid(byte[] r)
     {
         if (r.Length < 5 || r[0] != 0x64 || r[3] != 0xB1 || r[4] is not (1 or 2 or 4 or 5))
             return null;

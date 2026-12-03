@@ -23,7 +23,7 @@ public sealed class LogitechSource : IDeviceSource
     private const int LongLength = 20;
     private const byte SoftwareId = 0x0A;
     private const ushort FInfo = 0x0003, FName = 0x0005;
-    private const ushort FUnified = 0x1004, FStatus = 0x1000, FVoltage = 0x1001, FAdc = 0x1F20;
+    internal const ushort FUnified = 0x1004, FStatus = 0x1000, FVoltage = 0x1001, FAdc = 0x1F20;
     private static readonly ushort[] BatteryFeatures = [FUnified, FStatus, FVoltage, FAdc];
     private const int TimeoutMs = 2500;
     private const int SliceMs = 30;
@@ -165,35 +165,41 @@ public sealed class LogitechSource : IDeviceSource
         if (p is null)
             return null;
 
-        switch (t.Feature)
+        return Decode(t.Feature, p, t.Name);
+    }
+
+    /// <summary>Parametry odpowiedzi funkcji baterii (16 bajtów) → odczyt; null = brak sensownej wartości.</summary>
+    internal static BatteryReading? Decode(ushort feature, byte[] p, string name)
+    {
+        switch (feature)
         {
             case FUnified:
             {
                 // getStatus: [0]=%, [1]=poziom (bity), [2]=ładowanie, [3]=zasilanie zewnętrzne
                 bool charging = p[2] is 1 or 2 or 3 or 4;
                 if (p[0] is > 0 and <= 100)
-                    return new BatteryReading(DeviceState.Online, p[0], charging, t.Name);
+                    return new BatteryReading(DeviceState.Online, p[0], charging, name);
                 int approx = (p[1] & 0x08) != 0 ? 90 : (p[1] & 0x04) != 0 ? 50 : (p[1] & 0x02) != 0 ? 20 : (p[1] & 0x01) != 0 ? 5 : -1;
-                return approx < 0 ? null : new BatteryReading(DeviceState.Online, approx, charging, t.Name, Approximate: true);
+                return approx < 0 ? null : new BatteryReading(DeviceState.Online, approx, charging, name, Approximate: true);
             }
             case FStatus:
                 return p[0] is > 0 and <= 100
-                    ? new BatteryReading(DeviceState.Online, p[0], p[2] is 1 or 2 or 3 or 4, t.Name)
+                    ? new BatteryReading(DeviceState.Online, p[0], p[2] is 1 or 2 or 3 or 4, name)
                     : null;
             default: // 0x1001 / 0x1F20: napięcie w mV
             {
-                if (t.Feature == FAdc && (p[2] & 0x01) == 0)
+                if (feature == FAdc && (p[2] & 0x01) == 0)
                     return null; // słuchawki wyłączone
                 int mv = (p[0] << 8) | p[1];
                 if (mv is < 2500 or > 5000)
                     return null;
-                bool charging = t.Feature == FVoltage ? (p[2] & 0x80) != 0 : (p[2] & 0x02) != 0;
-                return new BatteryReading(DeviceState.Online, VoltageToPercent(mv), charging, t.Name);
+                bool charging = feature == FVoltage ? (p[2] & 0x80) != 0 : (p[2] & 0x02) != 0;
+                return new BatteryReading(DeviceState.Online, VoltageToPercent(mv), charging, name);
             }
         }
     }
 
-    private static int VoltageToPercent(int mv)
+    internal static int VoltageToPercent(int mv)
     {
         if (mv >= VoltageCurve[0].Mv)
             return 100;
