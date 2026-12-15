@@ -1102,13 +1102,30 @@ public sealed class TrayApp : ApplicationContext
         SaveAndRefreshMenu();
     }
 
+    /// <summary>Ctrl + kółko nad widgetem: następny / poprzedni rozmiar z listy.</summary>
+    private void StepWidgetScale(int direction)
+    {
+        var options = Settings.WidgetScaleOptions;
+        int next = direction > 0
+            ? options.FirstOrDefault(o => o > _settings.WidgetScale, options[^1])
+            : options.LastOrDefault(o => o < _settings.WidgetScale, options[0]);
+        if (next == _settings.WidgetScale)
+            return;
+        _settings.WidgetScale = next;
+        ApplyWidgetLook();
+    }
+
     private void ToggleWidget() => ShowWidget(!(_widget is { Visible: true }));
 
     private void ShowWidget(bool show)
     {
         if (show)
         {
-            _widget ??= new WidgetForm(() => VisibleSlots, _settings, _menu);
+            if (_widget is null)
+            {
+                _widget = new WidgetForm(() => VisibleSlots, _settings, _menu);
+                _widget.ScaleStep += StepWidgetScale;
+            }
             _widget.Show();
         }
         else

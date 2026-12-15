@@ -207,6 +207,16 @@ public sealed class WidgetForm : Form
         Invalidate();
     }
 
+    /// <summary>Ctrl + kółko myszy nad widgetem (+1 większy, -1 mniejszy).</summary>
+    public event Action<int>? ScaleStep;
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        if ((ModifierKeys & Keys.Control) != 0 && e.Delta != 0)
+            ScaleStep?.Invoke(Math.Sign(e.Delta));
+    }
+
     public void ApplyTheme()
     {
         _p = PaletteFor(_settings.WidgetBackground);
@@ -331,7 +341,7 @@ public sealed class WidgetForm : Form
     /// </summary>
     private void HoverTick()
     {
-        if (!_settings.WidgetHideOnHover || !Visible || IsDisposed)
+        if (!_settings.WidgetHideOnHover || !Visible || IsDisposed || _dragging) // przeciągany nie znika po puszczeniu Ctrl
             return;
         bool over = Bounds.Contains(Cursor.Position);
         bool ctrl = (ModifierKeys & Keys.Control) != 0;
@@ -468,6 +478,10 @@ public sealed class WidgetForm : Form
     /// </summary>
     private void KeepOnScreen()
     {
+        // W trakcie przeciągania zapisane jest jeszcze STARE miejsce. Wejście na ekran o innym skalowaniu
+        // zmienia rozmiar widgetu – bez tego warunku wracał wtedy na poprzedni ekran i nie dał się przenieść.
+        if (_dragging)
+            return;
         if (_settings.WidgetX is not int x || _settings.WidgetY is not int y)
         {
             PlaceInitially(); // położenie domyślne trzyma się prawego dolnego rogu także po zmianie rozmiaru
@@ -582,10 +596,25 @@ public sealed class WidgetForm : Form
             return;
         ReleaseCapture();
         // Pętla przeciągania systemu – wraca dopiero po puszczeniu przycisku.
-        SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, 0x2 /* HTCAPTION */, 0);
-        _settings.WidgetX = Left;
-        _settings.WidgetY = Top;
+        _dragging = true;
+        try { SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, 0x2 /* HTCAPTION */, 0); }
+        finally { _dragging = false; }
+        FinishDrag();
         _settings.Save();
+    }
+
+    private bool _dragging;
+
+    /// <summary>
+    /// Nowe miejsce = ekran, na którym leży większość widgetu; wystająca część jest dosuwana do krawędzi,
+    /// żeby lewy górny róg nie został na sąsiednim ekranie (tam widget wracałby przy zmianie rozmiaru).
+    /// </summary>
+    private void FinishDrag()
+    {
+        var b = Screen.FromRectangle(Bounds).Bounds;
+        _settings.WidgetX = Math.Max(b.Left, Math.Min(Left, b.Right - Width));
+        _settings.WidgetY = Math.Max(b.Top, Math.Min(Top, b.Bottom - Height));
+        KeepOnScreen();
     }
 
     protected override void OnPaint(PaintEventArgs e)

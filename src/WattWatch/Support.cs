@@ -145,7 +145,7 @@ public sealed class Settings
 
     /// <summary>Rozmiar widgetu w procentach.</summary>
     public int WidgetScale { get; set; } = 100;
-    public static readonly int[] WidgetScaleOptions = [80, 90, 100, 115, 130, 150];
+    public static readonly int[] WidgetScaleOptions = [60, 70, 80, 90, 100, 110, 125, 150, 175, 200];
 
     /// <summary>Tryb pełny: wiersz ze stanem („Mysz · ok. 3 dni”) i pasek poziomu.</summary>
     public bool WidgetShowStatus { get; set; } = true;
@@ -214,7 +214,7 @@ public sealed class Settings
                 if (s.IconStyle == TrayIconStyle.PercentWithSymbol)
                     s.IconStyle = TrayIconStyle.Symbol;
                 s.WidgetTransparency = Math.Clamp(s.WidgetTransparency, 0, 50);
-                s.WidgetScale = Math.Clamp(s.WidgetScale, 80, 150);
+                s.WidgetScale = Math.Clamp(s.WidgetScale, WidgetScaleOptions[0], WidgetScaleOptions[^1]);
                 return s;
             }
         }

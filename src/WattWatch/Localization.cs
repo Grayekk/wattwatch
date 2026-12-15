@@ -126,7 +126,7 @@ public static class L
         WidgetBackground.Tint => T("W kolorze aplikacji", "Tinted with app color"),
         _ => T("Jak w Windows", "Same as Windows"),
     };
-    public static string WidgetSizeTitle => T("Rozmiar", "Size");
+    public static string WidgetSizeTitle => T("Rozmiar (Ctrl + kółko myszy)", "Size (Ctrl + mouse wheel)");
     public static string WidgetShowStatus => T("Pokazuj stan pod nazwą", "Show status under the name");
     public static string WidgetShowBars => T("Pokazuj paski poziomu", "Show level bars");
     public static string WidgetResetLook => T("Przywróć domyślny wygląd", "Reset look");
@@ -136,7 +136,7 @@ public static class L
     public static string AlwaysOnTop => T("Zawsze na wierzchu", "Always on top");
     public static string LockPosition => T("Zablokuj położenie", "Lock position");
     public static string HideOnHover => T("Chowaj po najechaniu (Ctrl – pokaż)", "Hide on hover (hold Ctrl to show)");
-    public static string ResetPosition => T("Przywróć domyślne położenie", "Reset position");
+    public static string ResetPosition => T("Przenieś na główny ekran (domyślne miejsce)", "Move to main screen (default spot)");
     public static string TrayIcons => T("Ikony na pasku zadań", "Taskbar icons");
     public static string AppColor => T("Kolor aplikacji", "App color");
     public static string ColorName(AccentColor c) => c switch
