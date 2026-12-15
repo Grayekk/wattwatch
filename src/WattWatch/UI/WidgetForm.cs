@@ -430,10 +430,7 @@ public sealed class WidgetForm : Form
         {
             float s = S;
             EnsureFonts(s);
-            var widths = _slots.Select(slot => MinimalWidth(slot, s)).ToList();
-            size = Horizontal
-                ? new Size((int)Math.Ceiling(2 * MinPad * s + widths.Sum() + (_slots.Count - 1) * MinBetween * s), (int)(36 * s))
-                : new Size((int)Math.Ceiling(2 * MinPad * s + widths.Max()), (int)((2 * MinPadY + _slots.Count * MinRow) * s));
+            size = MinimalLayout(s).Size;
         }
         else
         {
@@ -489,13 +486,50 @@ public sealed class WidgetForm : Form
         ? Screen.FromPoint(new Point(x, y))
         : Screen.PrimaryScreen!;
 
-    private const float MinPadY = 4, MinRow = 28; // minimalny w pionie
     private const float MinPad = 12, MinIcon = 20, MinGap = 6, MinBetween = 16, MinBolt = 13;
 
     private static bool Charging(DeviceSlot slot) => slot.Reading is { State: DeviceState.Online, Charging: true };
 
-    private float MinimalWidth(DeviceSlot slot, float s) =>
-        (MinIcon + MinGap + (Charging(slot) ? MinBolt : 0)) * s + MeasurePct(slot).Width;
+    private bool PercentBelow => _settings.WidgetPercentBelow;
+
+    /// <summary>Szerokość [błyskawica] + procent.</summary>
+    private float PctGroupWidth(DeviceSlot slot, float s) => (Charging(slot) ? MinBolt * s : 0) + MeasurePct(slot).Width;
+
+    /// <summary>Rozmiar okna w trybie minimalnym i pole każdego urządzenia (bez odstępów między nimi).</summary>
+    private (Size Size, RectangleF[] Cells) MinimalLayout(float s)
+    {
+        var widths = _slots.Select(slot => PercentBelow
+            ? Math.Max(MinIcon * s, PctGroupWidth(slot, s))
+            : (MinIcon + MinGap) * s + PctGroupWidth(slot, s)).ToArray();
+        float cellH = (PercentBelow ? 40 : MinIcon) * s;
+        float padY = 8 * s;
+        var cells = new RectangleF[_slots.Count];
+        if (Horizontal)
+        {
+            float x = MinPad * s;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i] = new RectangleF(x, padY, widths[i], cellH);
+                x += widths[i] + MinBetween * s;
+            }
+            return (new Size((int)Math.Ceiling(x - MinBetween * s + MinPad * s), (int)(cellH + 2 * padY)), cells);
+        }
+        // pionowo: wszystkie pola tej samej szerokości; z liniami odrobinę luźniej
+        float gap = (PercentBelow ? 10 : 8) * s + (_settings.WidgetSeparators ? 4 * s : 0);
+        float width = widths.Max();
+        for (int i = 0; i < cells.Length; i++)
+            cells[i] = new RectangleF(MinPad * s, padY + i * (cellH + gap), width, cellH);
+        return (new Size((int)Math.Ceiling(width + 2 * MinPad * s), (int)(cells[^1].Bottom + padY)), cells);
+    }
+
+    /// <summary>Cienka linia podziału – rysowana na pełnych pikselach, żeby była ostra.</summary>
+    private void DrawDivider(Graphics g, bool vertical, float at, float from, float to)
+    {
+        int w = Math.Max(1, (int)Math.Round(DeviceDpi / 96f));
+        using var brush = new SolidBrush(_p.Track);
+        int a = (int)Math.Round(at - w / 2f), start = (int)Math.Round(from), length = (int)Math.Round(to - from);
+        g.FillRectangle(brush, vertical ? new Rectangle(a, start, w, length) : new Rectangle(start, a, length, w));
+    }
 
     private Size MeasurePct(DeviceSlot slot) =>
         TextRenderer.MeasureText(PctText(slot), _fonts!.Mini, Size.Empty, TextFormatFlags.NoPadding);
@@ -580,6 +614,17 @@ public sealed class WidgetForm : Form
         bool showStatus = _settings.WidgetShowStatus, showBars = _settings.WidgetShowBars;
         float pctTop = showStatus || showBars ? 11 : 8, nameTop = showStatus ? 11 : showBars ? 16 : 13;
         float column = ClientSize.Width / (float)_columns;
+        if (_settings.WidgetSeparators)
+        {
+            for (int i = 0; i < _slots.Count; i++)
+            {
+                float left = i % _columns * column, top = (4 + i / _columns * RowHeight) * s;
+                if (i % _columns > 0)
+                    DrawDivider(g, vertical: true, left, top + 12 * s, top + (RowHeight - 12) * s);
+                if (i >= _columns)
+                    DrawDivider(g, vertical: false, top, left + 14 * s, left + column - 14 * s);
+            }
+        }
         for (int i = 0; i < _slots.Count; i++)
         {
             var slot = _slots[i];
@@ -635,48 +680,50 @@ public sealed class WidgetForm : Form
     }
 
     /// <summary>
-    /// Tryb minimalny: [sylwetka myszy] 29%   [sylwetka słuchawek] 48% – obok siebie albo jedno pod drugim
-    /// (wtedy procenty są wyrównane do prawej).
+    /// Tryb minimalny: sylwetka i procent obok niej (w pionie procenty wyrównane do prawej)
+    /// albo procent pod sylwetką – wszystko wyśrodkowane.
     /// </summary>
     private void PaintMinimal(Graphics g, Fonts f, float s, TextFormatFlags flags)
     {
-        bool horizontal = Horizontal;
-        float x = MinPad * s;
-        float y = horizontal ? 0 : MinPadY * s;
-        float h = horizontal ? ClientSize.Height : MinRow * s;
-        foreach (var slot in _slots)
+        var (_, cells) = MinimalLayout(s);
+        bool below = PercentBelow, horizontal = Horizontal;
+        float icon = MinIcon * s;
+        for (int i = 0; i < _slots.Count; i++)
         {
+            var slot = _slots[i];
+            var cell = cells[i];
             var r = slot.Reading;
             bool online = r.State == DeviceState.Online;
             int? pct = online ? r.Percent : slot.LastKnownPercent;
 
-            float icon = MinIcon * s;
+            if (_settings.WidgetSeparators && i > 0)
+            {
+                if (horizontal)
+                    DrawDivider(g, vertical: true, (cells[i - 1].Right + cell.Left) / 2, cell.Top + 2 * s, cell.Bottom - 2 * s);
+                else
+                    DrawDivider(g, vertical: false, (cells[i - 1].Bottom + cell.Top) / 2, cell.Left, cell.Right);
+            }
+
             var fill = !online ? _p.Disabled : _p.Level(pct ?? 0, r.Charging);
             var outline = !online ? _p.Disabled : !r.Charging && pct <= 15 ? _p.Danger : _p.Text;
+            float iconX = below ? cell.X + (cell.Width - icon) / 2 : cell.X;
             TrayIconRenderer.DrawSilhouette(g, slot.Kind, (int)Math.Round(ShownPercent(slot)), fill, outline,
-                Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(x, y + (h - icon) / 2, icon, icon));
-            x = horizontal ? x + icon + MinGap * s : ClientSize.Width - MinPad * s - MinimalWidth(slot, s) + icon + MinGap * s;
+                Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(iconX, cell.Y, icon, icon));
 
+            // [błyskawica] procent – obok ikony do prawej krawędzi pola, pod ikoną na środku
+            float group = PctGroupWidth(slot, s);
+            float x = below ? cell.X + (cell.Width - group) / 2 : cell.Right - group;
+            float midY = below ? cell.Bottom - 8 * s : cell.Y + cell.Height / 2;
             if (Charging(slot))
             {
                 var bs = TextRenderer.MeasureText(g, Glyphs.Bolt, f.Bolt, Size.Empty, flags);
-                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)x, (int)(y + (h - bs.Height) / 2)), _p.AccentText, flags);
+                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)x, (int)(midY - bs.Height / 2f)), _p.AccentText, flags);
                 x += MinBolt * s;
             }
-
             string text = PctText(slot);
             var size = TextRenderer.MeasureText(g, text, f.Mini, Size.Empty, flags);
             Color c = !online ? _p.Disabled : r.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
-            TextRenderer.DrawText(g, text, f.Mini, new Point((int)x, (int)(y + (h - size.Height) / 2)), c, flags);
-            if (horizontal)
-            {
-                x += size.Width + MinBetween * s;
-            }
-            else
-            {
-                x = MinPad * s;
-                y += h;
-            }
+            TextRenderer.DrawText(g, text, f.Mini, new Point((int)x, (int)(midY - size.Height / 2f)), c, flags);
         }
     }
 

@@ -46,7 +46,7 @@ public sealed class TrayApp : ApplicationContext
     private ToolStripMenuItem _notifyMenu = null!;
     private ToolStripMenuItem _colorMenu = null!;
     private ToolStripMenuItem _customMenu = null!, _frameColorMenu = null!;
-    private ToggleMenuItem _statusItem = null!, _barsItem = null!;
+    private ToggleMenuItem _statusItem = null!, _barsItem = null!, _percentBelowItem = null!, _separatorsItem = null!;
     /// <summary>Podmenu wyboru w „Widget – ramka, tło i rozmiar” i odświeżanie ich stanu.</summary>
     private readonly List<ToolStripMenuItem> _choiceMenus = [];
     private readonly List<Action> _choiceRefresh = [];
@@ -149,6 +149,12 @@ public sealed class TrayApp : ApplicationContext
             Bind(item, () => orientation == WidgetOrientation.Vertical ? L.WidgetVertical : L.WidgetHorizontal);
             _widgetMenu.DropDownItems.Add(item);
         }
+        _percentBelowItem = SubToggle(() => L.WidgetPercentBelow, (_, _) =>
+        {
+            _settings.WidgetPercentBelow = !_settings.WidgetPercentBelow;
+            ApplyWidgetLook();
+        });
+        _widgetMenu.DropDownItems.Add(_percentBelowItem);
         _widgetMenu.DropDownItems.Add(new ToolStripSeparator());
         foreach (int t in Settings.TransparencyOptions)
         {
@@ -207,6 +213,11 @@ public sealed class TrayApp : ApplicationContext
             _settings.WidgetShowBars = !_settings.WidgetShowBars;
             ApplyWidgetLook();
         });
+        _separatorsItem = SubToggle(() => L.WidgetSeparators, (_, _) =>
+        {
+            _settings.WidgetSeparators = !_settings.WidgetSeparators;
+            ApplyWidgetLook();
+        });
         var resetLook = Roomy(new ToolStripMenuItem("", null, (_, _) =>
         {
             _settings.ResetWidgetLook();
@@ -224,7 +235,7 @@ public sealed class TrayApp : ApplicationContext
                 () => _settings.WidgetBackground, v => _settings.WidgetBackground = v),
             WidgetChoice(() => L.WidgetSizeTitle, Settings.WidgetScaleOptions, v => $"{v}%",
                 () => _settings.WidgetScale, v => _settings.WidgetScale = v),
-            new ToolStripSeparator(), _statusItem, _barsItem, new ToolStripSeparator(), resetLook,
+            new ToolStripSeparator(), _separatorsItem, _statusItem, _barsItem, new ToolStripSeparator(), resetLook,
         ]);
 
         // Ikony na pasku: jedna zbiorcza albo osobne + styl (z podglądem)
@@ -1029,6 +1040,9 @@ public sealed class TrayApp : ApplicationContext
         _hideOnHoverItem.On = _settings.WidgetHideOnHover;
         _statusItem.On = _settings.WidgetShowStatus;
         _barsItem.On = _settings.WidgetShowBars;
+        _separatorsItem.On = _settings.WidgetSeparators;
+        _percentBelowItem.On = _settings.WidgetPercentBelow;
+        _percentBelowItem.Enabled = _settings.WidgetStyle == WidgetStyle.Minimal;
         _statusItem.Enabled = _barsItem.Enabled = _settings.WidgetStyle == WidgetStyle.Full; // w minimalnym ich nie ma
         foreach (var refresh in _choiceRefresh)
             refresh();

@@ -91,6 +91,8 @@ public static class L
     public static string WidgetMinimal => T("Minimalny – ikona i procent", "Minimal – icon and percent");
     public static string WidgetVertical => T("Pionowo – jedno pod drugim", "Vertical – stacked");
     public static string WidgetHorizontal => T("Poziomo – obok siebie", "Horizontal – side by side");
+    public static string WidgetPercentBelow => T("Procent pod ikoną (minimalny)", "Percent below icon (minimal)");
+    public static string WidgetSeparators => T("Linie między urządzeniami", "Lines between devices");
     public static string WidgetCustomize => T("Widget – ramka, tło i rozmiar", "Widget – frame, background & size");
     public static string WidgetFrameTitle => T("Ramka", "Frame");
     public static string FrameName(WidgetFrame f) => f switch

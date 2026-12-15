@@ -151,7 +151,13 @@ public sealed class Settings
     public bool WidgetShowStatus { get; set; } = true;
     public bool WidgetShowBars { get; set; } = true;
 
-    /// <summary>Domyślna ramka, rogi, tło, rozmiar i zawartość widgetu (bez stylu, układu i położenia).</summary>
+    /// <summary>Tryb minimalny: procent pod ikoną zamiast obok niej.</summary>
+    public bool WidgetPercentBelow { get; set; }
+
+    /// <summary>Cienkie linie między urządzeniami.</summary>
+    public bool WidgetSeparators { get; set; }
+
+    /// <summary>Domyślna ramka, rogi, tło, rozmiar i zawartość widgetu (bez stylu, układu, w tym procentu pod ikoną, i położenia).</summary>
     public void ResetWidgetLook()
     {
         var d = new Settings();
@@ -162,6 +168,7 @@ public sealed class Settings
         WidgetScale = d.WidgetScale;
         WidgetShowStatus = d.WidgetShowStatus;
         WidgetShowBars = d.WidgetShowBars;
+        WidgetSeparators = d.WidgetSeparators;
     }
 
     /// <summary>Przezroczystość widgetu w procentach (0 = nieprzezroczysty).</summary>
