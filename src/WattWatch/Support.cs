@@ -96,8 +96,9 @@ public enum WidgetFrameColor { Neutral, App, Battery, Green, Red, Orange, Yellow
 
 public enum WidgetCorners { Round, Small, Square }
 
-/// <summary>Tło widgetu: jak motyw Windows, jasne, ciemne, czarne (OLED) albo zabarwione kolorem aplikacji.</summary>
-public enum WidgetBackground { System, Light, Dark, Black, Tint }
+/// <summary>Tło widgetu: jak motyw Windows, jasne, ciemne, czarne (OLED), zabarwione kolorem aplikacji,
+/// półprzezroczyste („szyba”) albo żadne – same ikony i tekst.</summary>
+public enum WidgetBackground { System, Light, Dark, Black, Tint, Glass, None }
 
 public sealed class Settings
 {

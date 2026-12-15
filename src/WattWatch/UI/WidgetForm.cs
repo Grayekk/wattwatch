@@ -186,6 +186,8 @@ public sealed class WidgetForm : Form
         {
             var cp = base.CreateParams;
             cp.ExStyle |= 0x80; // WS_EX_TOOLWINDOW – brak w Alt+Tab
+            if (_perPixel)
+                cp.ExStyle |= 0x80000; // WS_EX_LAYERED – obraz z przezroczystością każdego piksela (RenderLayered)
             if (_ghost)
                 cp.ExStyle |= 0x20 | 0x80000; // WS_EX_TRANSPARENT + WS_EX_LAYERED – kliknięcia przechodzą do okna pod spodem
             return cp;
@@ -204,7 +206,7 @@ public sealed class WidgetForm : Form
     {
         base.OnDpiChanged(e);
         ApplySize();
-        Invalidate();
+        Redraw();
     }
 
     /// <summary>Ctrl + kółko myszy nad widgetem (+1 większy, -1 mniejszy).</summary>
@@ -221,8 +223,9 @@ public sealed class WidgetForm : Form
     {
         _p = PaletteFor(_settings.WidgetBackground);
         BackColor = _p.Background;
+        SetPerPixel(_settings.WidgetBackground is WidgetBackground.Glass or WidgetBackground.None);
         ApplyBorder();
-        Invalidate();
+        Redraw();
     }
 
     private static MenuPalette PaletteFor(WidgetBackground background)
@@ -240,6 +243,15 @@ public sealed class WidgetForm : Form
                     Hover = Color.FromArgb(0x22, 0x22, 0x22),
                     Track = Color.FromArgb(0x38, 0x38, 0x38),
                 };
+            case WidgetBackground.Glass:
+            case WidgetBackground.None:
+                // Jasny tekst (na „brak” z cieniem) – czytelny na każdej tapecie.
+                return MenuPalette.For(false) with
+                {
+                    Border = Color.FromArgb(110, 255, 255, 255),
+                    Hover = background == WidgetBackground.None ? Color.FromArgb(120, 0, 0, 0) : Color.FromArgb(34, 255, 255, 255),
+                    Track = Color.FromArgb(85, 255, 255, 255),
+                };
             case WidgetBackground.Tint:
                 var p = MenuPalette.For(Theme.LightApps);
                 Color Mix(Color c) => Color.FromArgb(
@@ -256,9 +268,10 @@ public sealed class WidgetForm : Form
     private void ApplyBorder()
     {
         if (!IsHandleCreated) return;
-        int corners = _settings.WidgetCorners switch { WidgetCorners.Square => 1, WidgetCorners.Small => 3, _ => 2 }; // DWMWCP_*
+        // Bez pełnego tła rogi i ramkę rysujemy sami – Windows dodałby cień i ramkę pustego prostokąta.
+        int corners = _perPixel ? 1 : _settings.WidgetCorners switch { WidgetCorners.Square => 1, WidgetCorners.Small => 3, _ => 2 }; // DWMWCP_*
         DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
-        int border = _settings.WidgetFrame == WidgetFrame.None
+        int border = _perPixel || _settings.WidgetFrame == WidgetFrame.None
             ? unchecked((int)0xFFFFFFFE) // DWMWA_COLOR_NONE
             : ColorTranslator.ToWin32(FrameColor);
         DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
@@ -283,6 +296,169 @@ public sealed class WidgetForm : Form
         }
     }
 
+    private float CornerRadius => !Windows11 && !_perPixel ? 0 : DeviceDpi / 96f * _settings.WidgetCorners switch
+    {
+        WidgetCorners.Square => 0,
+        WidgetCorners.Small => 4,
+        _ => 8,
+    };
+
+    // ── Tło „szyba” i „brak”: okno z przezroczystością każdego piksela ──
+    private bool _perPixel;
+    private double _alpha = 1;
+    /// <summary>W trakcie tworzenia okna WinForms podaje chwilowo zły rozmiar – rysujemy dopiero po pokazaniu.</summary>
+    private bool _shownOnce;
+
+    /// <summary>Krycie całego widgetu (płynne pojawianie, chowanie, „Przezroczystość”) – w obu trybach rysowania.</summary>
+    private double Alpha
+    {
+        get => _perPixel ? _alpha : Opacity;
+        set
+        {
+            _alpha = value;
+            if (_perPixel)
+                RenderLayered();
+            else
+                Opacity = value;
+        }
+    }
+
+    private void SetPerPixel(bool on)
+    {
+        if (on == _perPixel)
+            return;
+        _alpha = Alpha;
+        if (on)
+        {
+            // Windows nie łączy obu rodzajów przezroczystości: najpierw zdejmujemy zwykłą (Opacity).
+            Opacity = 1;
+            AllowTransparency = false;
+        }
+        else if (IsHandleCreated)
+        {
+            _perPixel = false;
+            UpdateStyles();
+        }
+        _perPixel = on;
+        UpdateStyles();
+        if (!on)
+            Opacity = _alpha;
+    }
+
+    private void Redraw()
+    {
+        if (_perPixel)
+            RenderLayered();
+        else
+            Invalidate();
+    }
+
+    /// <summary>
+    /// Rysuje widget na czarnym i na białym tle – z różnicy wychodzi dokładna przezroczystość każdego piksela
+    /// (także tekstu GDI, który sam jej nie zapisuje). Przy tle „brak” dochodzi miękki cień pod spodem.
+    /// </summary>
+    private void RenderLayered()
+    {
+        if (!_shownOnce || !IsHandleCreated || IsDisposed)
+            return;
+        int w = ClientSize.Width, h = ClientSize.Height;
+        if (w <= 0 || h <= 0)
+            return;
+        int[] black = RenderOn(Color.Black, w, h), white = RenderOn(Color.White, w, h);
+        var alpha = new int[black.Length];
+        for (int i = 0; i < black.Length; i++)
+        {
+            int b = black[i], n = white[i];
+            int diff = Math.Min(((n >> 16) & 255) - ((b >> 16) & 255), Math.Min(((n >> 8) & 255) - ((b >> 8) & 255), (n & 255) - (b & 255)));
+            int max = Math.Max((b >> 16) & 255, Math.Max((b >> 8) & 255, b & 255));
+            alpha[i] = Math.Clamp(255 - diff, max, 255);
+        }
+        int[]? shadow = _settings.WidgetBackground == WidgetBackground.None
+            ? Blur(alpha, w, h, Math.Max(1, (int)Math.Round(1.5 * DeviceDpi / 96)))
+            : null;
+        for (int i = 0; i < black.Length; i++)
+        {
+            int a = alpha[i];
+            if (shadow is not null)
+                a += Math.Min(190, shadow[i] * 3 / 2) * (255 - a) / 255;
+            // min. 1/255: niewidoczne, ale widget nadal można złapać myszą także między ikonami
+            black[i] = (Math.Max(a, 1) << 24) | (black[i] & 0xFFFFFF);
+        }
+
+        using var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var data = bmp.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, bmp.PixelFormat);
+        Marshal.Copy(black, 0, data.Scan0, black.Length);
+        bmp.UnlockBits(data);
+
+        IntPtr dc = CreateCompatibleDC(IntPtr.Zero), hbmp = bmp.GetHbitmap(Color.FromArgb(0)), old = SelectObject(dc, hbmp);
+        try
+        {
+            var size = new NativePoint { X = w, Y = h };
+            var source = new NativePoint();
+            var blend = new BlendFunction { SourceConstantAlpha = (byte)Math.Round(Math.Clamp(_alpha, 0, 1) * 255), AlphaFormat = 1 };
+            UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
+        }
+        finally
+        {
+            SelectObject(dc, old);
+            DeleteObject(hbmp);
+            DeleteDC(dc);
+        }
+    }
+
+    private int[] RenderOn(Color background, int w, int h)
+    {
+        using var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.Clear(background);
+            if (_settings.WidgetBackground == WidgetBackground.Glass)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var glass = Color.FromArgb(140, 0x14, 0x14, 0x14);
+                if (CornerRadius > 0)
+                {
+                    FluentMenu.FillRounded(g, glass, ClientRectangle, CornerRadius);
+                }
+                else
+                {
+                    using var brush = new SolidBrush(glass);
+                    g.FillRectangle(brush, ClientRectangle);
+                }
+            }
+            PaintContent(g);
+        }
+        var pixels = new int[w * h];
+        var data = bmp.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, bmp.PixelFormat);
+        Marshal.Copy(data.Scan0, pixels, 0, pixels.Length);
+        bmp.UnlockBits(data);
+        return pixels;
+    }
+
+    /// <summary>Rozmycie (średnia z kwadratu) – osobno w poziomie i w pionie.</summary>
+    private static int[] Blur(int[] src, int w, int h, int r)
+    {
+        var tmp = new int[src.Length];
+        var dst = new int[src.Length];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int sum = 0;
+                for (int k = Math.Max(0, x - r); k <= Math.Min(w - 1, x + r); k++)
+                    sum += src[y * w + k];
+                tmp[y * w + x] = sum / (2 * r + 1);
+            }
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int sum = 0;
+                for (int k = Math.Max(0, y - r); k <= Math.Min(h - 1, y + r); k++)
+                    sum += tmp[k * w + x];
+                dst[y * w + x] = sum / (2 * r + 1);
+            }
+        return dst;
+    }
+
     private void PaintFrame(Graphics g)
     {
         float dpi = DeviceDpi / 96f;
@@ -290,16 +466,25 @@ public sealed class WidgetForm : Form
         {
             WidgetFrame.Medium => MathF.Round(2 * dpi),
             WidgetFrame.Thick => MathF.Round(3.5f * dpi),
+            WidgetFrame.Thin when _perPixel => MathF.Round(dpi),
             WidgetFrame.Thin when !Windows11 => 1, // Windows 10 nie rysuje ramki sam
             _ => 0,
         };
         if (w <= 0)
             return;
-        float radius = !Windows11 ? 0 : _settings.WidgetCorners switch { WidgetCorners.Square => 0, WidgetCorners.Small => 4 * dpi, _ => 8 * dpi };
+        float radius = CornerRadius;
         var inner = RectangleF.Inflate(ClientRectangle, -w, -w);
         // Wypełniamy wszystko poza wnętrzem – rogi przycina Windows, więc nie zostają szczeliny.
         using var path = new GraphicsPath(FillMode.Alternate);
-        path.AddRectangle(RectangleF.Inflate(ClientRectangle, 1, 1));
+        if (_perPixel && radius > 0.5f)
+        {
+            using var outer = FluentMenu.RoundedPath(ClientRectangle, radius);
+            path.AddPath(outer, false);
+        }
+        else
+        {
+            path.AddRectangle(_perPixel ? ClientRectangle : RectangleF.Inflate(ClientRectangle, 1, 1));
+        }
         if (radius - w > 0.5f)
         {
             using var rounded = FluentMenu.RoundedPath(inner, radius - w);
@@ -325,9 +510,9 @@ public sealed class WidgetForm : Form
             SetGhost(false);
         if (_settings.WidgetHideOnHover) _hoverTimer.Start(); else _hoverTimer.Stop();
         _ghostAnim?.Dispose();
-        Opacity = _ghost ? 0 : TargetOpacity;
         ApplySize();
-        Invalidate();
+        Alpha = _ghost ? 0 : TargetOpacity;
+        Redraw();
     }
 
     // ── „Chowaj po najechaniu”: widget znika pod kursorem i przepuszcza kliknięcia ──
@@ -354,9 +539,9 @@ public sealed class WidgetForm : Form
     {
         _ghost = on;
         UpdateStyles(); // dodaje / zdejmuje „przezroczystość dla myszy”
-        double from = Opacity, to = on ? 0 : TargetOpacity;
+        double from = Alpha, to = on ? 0 : TargetOpacity;
         _ghostAnim?.Dispose();
-        _ghostAnim = Anim.Run(on ? 110 : 180, t => { if (!IsDisposed) Opacity = from + (to - from) * t; });
+        _ghostAnim = Anim.Run(on ? 110 : 180, t => { if (!IsDisposed) Alpha = from + (to - from) * t; });
         if (!on)
             EnsureTopMost(onlyIfLost: true);
     }
@@ -375,11 +560,18 @@ public sealed class WidgetForm : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         base.OnVisibleChanged(e);
+        if (Visible)
+        {
+            _shownOnce = true;
+            ApplySize();
+            if (_perPixel)
+                RenderLayered();
+        }
         if (!Visible || !Anim.Enabled || _ghost)
             return;
         double target = TargetOpacity;
         _fade?.Dispose();
-        _fade = Anim.Run(220, t => { if (!IsDisposed) Opacity = target * t; });
+        _fade = Anim.Run(220, t => { if (!IsDisposed) Alpha = target * t; });
         AnimateBars(fromZero: true);
     }
 
@@ -395,7 +587,8 @@ public sealed class WidgetForm : Form
         {
             foreach (var (id, a) in from)
                 _shown[id] = a + (to[id] - a) * t;
-            Invalidate();
+            if (!IsDisposed)
+                Redraw();
         });
     }
 
@@ -406,7 +599,7 @@ public sealed class WidgetForm : Form
             AnimateBars(fromZero: false);
         ApplyBorder(); // ramka „według najniższej baterii”
         ApplySize();
-        Invalidate();
+        Redraw();
     }
 
     private float S => DeviceDpi / 96f * _settings.WidgetScale / 100f;
@@ -619,12 +812,17 @@ public sealed class WidgetForm : Form
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (!_perPixel) // inaczej obraz ustawia RenderLayered
+            PaintContent(e.Graphics);
+    }
+
+    private void PaintContent(Graphics g)
+    {
         float s = S;
         EnsureFonts(s);
         var f = _fonts!;
-        var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        g.TextRenderingHint = _perPixel ? TextRenderingHint.AntiAliasGridFit : TextRenderingHint.ClearTypeGridFit;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         PaintFrame(g);
 
@@ -769,6 +967,25 @@ public sealed class WidgetForm : Form
         }
         base.Dispose(disposing);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlendFunction { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
+
+    [DllImport("user32.dll")]
+    private static extern bool UpdateLayeredWindow(IntPtr hWnd, IntPtr screenDc, IntPtr position, ref NativePoint size,
+        IntPtr sourceDc, ref NativePoint source, int colorKey, ref BlendFunction blend, int flags);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+
+    [DllImport("gdi32.dll")]
+    private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr obj);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteDC(IntPtr dc);
 
     [DllImport("user32.dll")]
     private static extern bool ReleaseCapture();

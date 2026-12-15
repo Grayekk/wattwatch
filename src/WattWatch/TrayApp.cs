@@ -232,7 +232,12 @@ public sealed class TrayApp : ApplicationContext
             WidgetChoice(() => L.WidgetCornersTitle, Enum.GetValues<WidgetCorners>(), L.CornersName,
                 () => _settings.WidgetCorners, v => _settings.WidgetCorners = v),
             WidgetChoice(() => L.WidgetBackgroundTitle, Enum.GetValues<WidgetBackground>(), L.BackgroundName,
-                () => _settings.WidgetBackground, v => _settings.WidgetBackground = v),
+                () => _settings.WidgetBackground, v =>
+                {
+                    if (v == WidgetBackground.None && _settings.WidgetBackground != v)
+                        _settings.WidgetFrame = WidgetFrame.None; // „brak” = naprawdę nic; ramkę można potem włączyć
+                    _settings.WidgetBackground = v;
+                }),
             WidgetChoice(() => L.WidgetSizeTitle, Settings.WidgetScaleOptions, v => $"{v}%",
                 () => _settings.WidgetScale, v => _settings.WidgetScale = v),
             new ToolStripSeparator(), _separatorsItem, _statusItem, _barsItem, new ToolStripSeparator(), resetLook,

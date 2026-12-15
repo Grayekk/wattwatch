@@ -124,6 +124,8 @@ public static class L
         WidgetBackground.Dark => T("Ciemne", "Dark"),
         WidgetBackground.Black => T("Czarne", "Black"),
         WidgetBackground.Tint => T("W kolorze aplikacji", "Tinted with app color"),
+        WidgetBackground.Glass => T("Przyciemniona szyba", "Smoked glass"),
+        WidgetBackground.None => T("Brak – same ikony i tekst", "None – icons and text only"),
         _ => T("Jak w Windows", "Same as Windows"),
     };
     public static string WidgetSizeTitle => T("Rozmiar (Ctrl + kółko myszy)", "Size (Ctrl + mouse wheel)");
