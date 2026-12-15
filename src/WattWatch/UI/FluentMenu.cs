@@ -260,7 +260,7 @@ public sealed class RadioMenuItem : ToolStripMenuItem
     }
 }
 
-/// <summary>Nagłówek menu: nazwa aplikacji i czas ostatniego odczytu.</summary>
+/// <summary>Nagłówek menu: nazwa i wersja aplikacji oraz czas ostatniego odczytu.</summary>
 /// <remarks>
 /// Pozycja menu (ToolStripMenuItem), a nie zwykły ToolStripItem: WinForms rozciąga pozycje menu na całą
 /// szerokość, a szerokość menu liczy z ich tekstów – dzięki temu nagłówek i karty zawsze kończą się równo
@@ -282,6 +282,9 @@ public sealed class HeaderItem : ToolStripMenuItem
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string RightText { get; set; } = "";
 
+    /// <summary>Numer wersji – drobnym, wyszarzonym tekstem obok nazwy.</summary>
+    private static readonly string Version = Updater.CurrentVersion.ToString();
+
     private float S => (Owner?.DeviceDpi ?? 96) / 96f;
 
     public override Size GetPreferredSize(Size constrainingSize) => new(base.GetPreferredSize(constrainingSize).Width, (int)(34 * S));
@@ -299,6 +302,8 @@ public sealed class HeaderItem : ToolStripMenuItem
         int gx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Content)), tx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Text));
         TextRenderer.DrawText(g, Glyphs.Battery, glyph, new Rectangle(gx, 0, (int)(18 * s), Height), p.AccentText, flags);
         TextRenderer.DrawText(g, Text, title, new Rectangle(tx, 0, Width, Height), p.Text, flags);
+        int vx = tx + TextRenderer.MeasureText(g, Text, title, Size.Empty, flags).Width + (int)(6 * s);
+        TextRenderer.DrawText(g, Version, small, new Rectangle(vx, 0, Width, Height), p.Disabled, flags);
         var rs = TextRenderer.MeasureText(g, RightText, small, Size.Empty, TextFormatFlags.NoPadding);
         int rx = (int)Math.Round(MenuGrid.Right(this, MenuGrid.Content)) - rs.Width;
         TextRenderer.DrawText(g, RightText, small, new Rectangle(rx, 0, rs.Width + 2, Height), p.Secondary, flags);
