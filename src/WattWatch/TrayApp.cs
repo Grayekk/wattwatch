@@ -45,6 +45,11 @@ public sealed class TrayApp : ApplicationContext
     private ToggleMenuItem _lowItem = null!, _chargedItem = null!;
     private ToolStripMenuItem _notifyMenu = null!;
     private ToolStripMenuItem _colorMenu = null!;
+    private ToolStripMenuItem _customMenu = null!, _frameColorMenu = null!;
+    private ToggleMenuItem _statusItem = null!, _barsItem = null!;
+    /// <summary>Podmenu wyboru w „Widget – ramka, tło i rozmiar” i odświeżanie ich stanu.</summary>
+    private readonly List<ToolStripMenuItem> _choiceMenus = [];
+    private readonly List<Action> _choiceRefresh = [];
     private ToolStripMenuItem _styleMenu = null!, _intervalMenu = null!, _widgetMenu = null!, _languageMenu = null!, _devicesMenu = null!;
     private readonly List<ToolStripItem> _cardItems = new();
     private string _cardsKey = "";
@@ -134,6 +139,17 @@ public sealed class TrayApp : ApplicationContext
             _widgetMenu.DropDownItems.Add(item);
         }
         _widgetMenu.DropDownItems.Add(new ToolStripSeparator());
+        foreach (var orientation in new[] { WidgetOrientation.Vertical, WidgetOrientation.Horizontal })
+        {
+            var item = Roomy(new RadioMenuItem("", orientation, (_, _) =>
+            {
+                _settings.WidgetOrientation = orientation;
+                ApplyWidgetLook();
+            }));
+            Bind(item, () => orientation == WidgetOrientation.Vertical ? L.WidgetVertical : L.WidgetHorizontal);
+            _widgetMenu.DropDownItems.Add(item);
+        }
+        _widgetMenu.DropDownItems.Add(new ToolStripSeparator());
         foreach (int t in Settings.TransparencyOptions)
         {
             var item = Roomy(new RadioMenuItem("", t, (_, _) =>
@@ -171,6 +187,45 @@ public sealed class TrayApp : ApplicationContext
         }));
         Bind(resetPos, () => L.ResetPosition);
         _widgetMenu.DropDownItems.AddRange([_topMostItem, _lockItem, _hideOnHoverItem, new ToolStripSeparator(), resetPos]);
+
+        // Widget pod siebie: ramka, rogi, tło, rozmiar, zawartość (podgląd na żywo)
+        _customMenu = GlyphItem(() => L.WidgetCustomize, Glyphs.Edit, null);
+        _frameColorMenu = WidgetChoice(() => L.WidgetFrameColorTitle, Enum.GetValues<WidgetFrameColor>(), L.FrameColorName,
+            () => _settings.WidgetFrameColor, v =>
+            {
+                _settings.WidgetFrameColor = v;
+                if (_settings.WidgetFrame == WidgetFrame.None)
+                    _settings.WidgetFrame = WidgetFrame.Thin; // wybór koloru bez ramki nic by nie zmienił
+            });
+        _statusItem = SubToggle(() => L.WidgetShowStatus, (_, _) =>
+        {
+            _settings.WidgetShowStatus = !_settings.WidgetShowStatus;
+            ApplyWidgetLook();
+        });
+        _barsItem = SubToggle(() => L.WidgetShowBars, (_, _) =>
+        {
+            _settings.WidgetShowBars = !_settings.WidgetShowBars;
+            ApplyWidgetLook();
+        });
+        var resetLook = Roomy(new ToolStripMenuItem("", null, (_, _) =>
+        {
+            _settings.ResetWidgetLook();
+            ApplyWidgetLook();
+        }));
+        Bind(resetLook, () => L.WidgetResetLook);
+        _customMenu.DropDownItems.AddRange(
+        [
+            WidgetChoice(() => L.WidgetFrameTitle, Enum.GetValues<WidgetFrame>(), L.FrameName,
+                () => _settings.WidgetFrame, v => _settings.WidgetFrame = v),
+            _frameColorMenu,
+            WidgetChoice(() => L.WidgetCornersTitle, Enum.GetValues<WidgetCorners>(), L.CornersName,
+                () => _settings.WidgetCorners, v => _settings.WidgetCorners = v),
+            WidgetChoice(() => L.WidgetBackgroundTitle, Enum.GetValues<WidgetBackground>(), L.BackgroundName,
+                () => _settings.WidgetBackground, v => _settings.WidgetBackground = v),
+            WidgetChoice(() => L.WidgetSizeTitle, Settings.WidgetScaleOptions, v => $"{v}%",
+                () => _settings.WidgetScale, v => _settings.WidgetScale = v),
+            new ToolStripSeparator(), _statusItem, _barsItem, new ToolStripSeparator(), resetLook,
+        ]);
 
         // Ikony na pasku: jedna zbiorcza albo osobne + styl (z podglądem)
         _styleMenu = GlyphItem(() => L.TrayIcons, Glyphs.Battery, null);
@@ -320,6 +375,7 @@ public sealed class TrayApp : ApplicationContext
             new ToolStripSeparator(),
             _widgetItem,
             _widgetMenu,
+            _customMenu,
             _styleMenu,
             _colorMenu,
             _intervalMenu,
@@ -453,7 +509,7 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu, _notifyMenu, _colorMenu];
+    private IEnumerable<ToolStripMenuItem> Submenus => [_styleMenu, _intervalMenu, _widgetMenu, _languageMenu, _devicesMenu, _notifyMenu, _colorMenu, _customMenu, .. _choiceMenus];
 
     /// <summary>Nowy kolor aplikacji – menu, widget, ikony na pasku i logo przerysowane od razu.</summary>
     private void ApplyColor()
@@ -804,6 +860,32 @@ public sealed class TrayApp : ApplicationContext
         _widget?.DataChanged();
     }
 
+    /// <summary>Podmenu wyboru jednej z wartości wyglądu widgetu; bieżąca wartość jest w tytule („Ramka: Cienka”).</summary>
+    private ToolStripMenuItem WidgetChoice<T>(Func<string> title, IEnumerable<T> values, Func<T, string> text, Func<T> get, Action<T> set)
+        where T : notnull
+    {
+        var menu = Roomy(new ToolStripMenuItem(""));
+        foreach (var v in values)
+        {
+            var item = Roomy(new RadioMenuItem("", v, (_, _) =>
+            {
+                set(v);
+                ApplyWidgetLook();
+            }));
+            Bind(item, () => text(v));
+            menu.DropDownItems.Add(item);
+        }
+        Bind(menu, () => $"{title()}: {text(get())}");
+        _choiceMenus.Add(menu);
+        _choiceRefresh.Add(() =>
+        {
+            menu.Text = $"{title()}: {text(get())}";
+            foreach (var item in menu.DropDownItems.OfType<RadioMenuItem>())
+                item.Checked = get().Equals(item.Tag);
+        });
+        return menu;
+    }
+
     private ToggleMenuItem SubToggle(Func<string> text, EventHandler onClick)
     {
         var item = Roomy(new ToggleMenuItem("", "", () => _palette, onClick));
@@ -862,7 +944,7 @@ public sealed class TrayApp : ApplicationContext
             {
                 // Podmenu: znacznik ✓; style ikon dodatkowo z podglądem ikony.
                 dm.ShowCheckMargin = true;
-                dm.ShowImageMargin = strip == _styleMenu.DropDown || strip == _colorMenu.DropDown;
+                dm.ShowImageMargin = strip == _styleMenu.DropDown || strip == _colorMenu.DropDown || strip == _frameColorMenu.DropDown;
             }
             if (strip != _menu)
                 strip.Renderer = _menu.Renderer;
@@ -888,15 +970,27 @@ public sealed class TrayApp : ApplicationContext
         }
 
         // Kropka w kolorze przy każdej opcji koloru (odcień na bieżące tło menu).
-        foreach (var item in _colorMenu.DropDownItems.OfType<RadioMenuItem>())
+        foreach (var item in _colorMenu.DropDownItems.OfType<RadioMenuItem>().Concat(_frameColorMenu.DropDownItems.OfType<RadioMenuItem>()))
         {
+            Color? color = item.Tag switch
+            {
+                AccentColor a => Theme.AccentFor(_palette.Light, a),
+                WidgetFrameColor.Neutral => _palette.Border,
+                WidgetFrameColor.App => _palette.Accent,
+                WidgetFrameColor.Battery => null, // trzy kolory poziomu
+                _ => Theme.AccentFor(_palette.Light, Enum.Parse<AccentColor>(item.Tag!.ToString()!)),
+            };
             var old = item.Image;
             var dot = new Bitmap(px, px);
             using (var g = Graphics.FromImage(dot))
             {
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                using var b = new SolidBrush(Theme.AccentFor(_palette.Light, (AccentColor)item.Tag!));
-                g.FillEllipse(b, px * 0.15f, px * 0.15f, px * 0.7f, px * 0.7f);
+                Color[] parts = color is Color one ? [one] : [_palette.Level(100, false), _palette.Level(25, false), _palette.Level(5, false)];
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    using var b = new SolidBrush(parts[i]);
+                    g.FillPie(b, px * 0.15f, px * 0.15f, px * 0.7f, px * 0.7f, -90 + i * 360f / parts.Length, 360f / parts.Length);
+                }
                 using var ring = new Pen(_palette.Border, 1);
                 g.DrawEllipse(ring, px * 0.15f, px * 0.15f, px * 0.7f, px * 0.7f);
             }
@@ -933,13 +1027,23 @@ public sealed class TrayApp : ApplicationContext
         _updatesItem.On = _settings.CheckUpdates;
         _lockItem.On = _settings.WidgetLocked;
         _hideOnHoverItem.On = _settings.WidgetHideOnHover;
+        _statusItem.On = _settings.WidgetShowStatus;
+        _barsItem.On = _settings.WidgetShowBars;
+        _statusItem.Enabled = _barsItem.Enabled = _settings.WidgetStyle == WidgetStyle.Full; // w minimalnym ich nie ma
+        foreach (var refresh in _choiceRefresh)
+            refresh();
         foreach (var item in _languageMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (AppLanguage)item.Tag! == _settings.Language;
 
         foreach (var item in _styleMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = item.Tag is TrayMode m ? m == _settings.TrayMode : (TrayIconStyle)item.Tag! == _settings.IconStyle;
         foreach (var item in _widgetMenu.DropDownItems.OfType<RadioMenuItem>())
-            item.Checked = item.Tag is WidgetStyle ws ? ws == _settings.WidgetStyle : (int)item.Tag! == _settings.WidgetTransparency;
+            item.Checked = item.Tag switch
+            {
+                WidgetStyle ws => ws == _settings.WidgetStyle,
+                WidgetOrientation wo => wo == _settings.WidgetOrientation,
+                _ => (int)item.Tag! == _settings.WidgetTransparency,
+            };
         foreach (var item in _intervalMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = (int)item.Tag! == _settings.PollSeconds;
         foreach (var item in _colorMenu.DropDownItems.OfType<RadioMenuItem>())

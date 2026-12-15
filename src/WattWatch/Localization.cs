@@ -89,6 +89,45 @@ public static class L
     public static string WidgetLook => T("Widget – wygląd i położenie", "Widget – look & position");
     public static string WidgetFull => T("Pełny – nazwy, stan i paski", "Full – names, status and bars");
     public static string WidgetMinimal => T("Minimalny – ikona i procent", "Minimal – icon and percent");
+    public static string WidgetVertical => T("Pionowo – jedno pod drugim", "Vertical – stacked");
+    public static string WidgetHorizontal => T("Poziomo – obok siebie", "Horizontal – side by side");
+    public static string WidgetCustomize => T("Widget – ramka, tło i rozmiar", "Widget – frame, background & size");
+    public static string WidgetFrameTitle => T("Ramka", "Frame");
+    public static string FrameName(WidgetFrame f) => f switch
+    {
+        WidgetFrame.None => T("Bez ramki", "None"),
+        WidgetFrame.Medium => T("Średnia", "Medium"),
+        WidgetFrame.Thick => T("Gruba", "Thick"),
+        _ => T("Cienka", "Thin"),
+    };
+    public static string WidgetFrameColorTitle => T("Kolor ramki", "Frame color");
+    public static string FrameColorName(WidgetFrameColor c) => c switch
+    {
+        WidgetFrameColor.Neutral => T("Neutralny", "Neutral"),
+        WidgetFrameColor.App => T("Kolor aplikacji", "App color"),
+        WidgetFrameColor.Battery => T("Według najniższej baterii", "By lowest battery"),
+        _ => ColorName(Enum.Parse<AccentColor>(c.ToString())),
+    };
+    public static string WidgetCornersTitle => T("Rogi", "Corners");
+    public static string CornersName(WidgetCorners c) => c switch
+    {
+        WidgetCorners.Small => T("Lekko zaokrąglone", "Slightly rounded"),
+        WidgetCorners.Square => T("Proste", "Square"),
+        _ => T("Zaokrąglone", "Rounded"),
+    };
+    public static string WidgetBackgroundTitle => T("Tło", "Background");
+    public static string BackgroundName(WidgetBackground b) => b switch
+    {
+        WidgetBackground.Light => T("Jasne", "Light"),
+        WidgetBackground.Dark => T("Ciemne", "Dark"),
+        WidgetBackground.Black => T("Czarne", "Black"),
+        WidgetBackground.Tint => T("W kolorze aplikacji", "Tinted with app color"),
+        _ => T("Jak w Windows", "Same as Windows"),
+    };
+    public static string WidgetSizeTitle => T("Rozmiar", "Size");
+    public static string WidgetShowStatus => T("Pokazuj stan pod nazwą", "Show status under the name");
+    public static string WidgetShowBars => T("Pokazuj paski poziomu", "Show level bars");
+    public static string WidgetResetLook => T("Przywróć domyślny wygląd", "Reset look");
     public static string Transparency(int t) => t == 0
         ? T("Bez przezroczystości", "No transparency")
         : T($"Przezroczystość {t}%", $"Transparency {t}%");

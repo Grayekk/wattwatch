@@ -197,8 +197,6 @@ public sealed class WidgetForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        int round = 2; // DWMWCP_ROUND
-        DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
         ApplyBorder();
     }
 
@@ -211,22 +209,105 @@ public sealed class WidgetForm : Form
 
     public void ApplyTheme()
     {
-        _p = MenuPalette.For(Theme.LightApps);
+        _p = PaletteFor(_settings.WidgetBackground);
         BackColor = _p.Background;
         ApplyBorder();
         Invalidate();
     }
 
+    private static MenuPalette PaletteFor(WidgetBackground background)
+    {
+        switch (background)
+        {
+            case WidgetBackground.Light:
+                return MenuPalette.For(true);
+            case WidgetBackground.Dark:
+                return MenuPalette.For(false);
+            case WidgetBackground.Black:
+                return MenuPalette.For(false) with
+                {
+                    Background = Color.Black,
+                    Hover = Color.FromArgb(0x22, 0x22, 0x22),
+                    Track = Color.FromArgb(0x38, 0x38, 0x38),
+                };
+            case WidgetBackground.Tint:
+                var p = MenuPalette.For(Theme.LightApps);
+                Color Mix(Color c) => Color.FromArgb(
+                    c.R + (p.Accent.R - c.R) * 14 / 100, c.G + (p.Accent.G - c.G) * 14 / 100, c.B + (p.Accent.B - c.B) * 14 / 100);
+                return p with { Background = Mix(p.Background), Hover = Mix(p.Hover), Track = Mix(p.Track), Border = Mix(p.Border) };
+            default:
+                return MenuPalette.For(Theme.LightApps);
+        }
+    }
+
+    private static readonly bool Windows11 = Environment.OSVersion.Version.Build >= 22000;
+
+    /// <summary>Rogi i cienka ramka od Windows 11 (DWM); grubszą ramkę domalowuje <see cref="PaintFrame"/>.</summary>
     private void ApplyBorder()
     {
         if (!IsHandleCreated) return;
-        int border = ColorTranslator.ToWin32(_p.Border);
+        int corners = _settings.WidgetCorners switch { WidgetCorners.Square => 1, WidgetCorners.Small => 3, _ => 2 }; // DWMWCP_*
+        DwmSetWindowAttribute(Handle, 33, ref corners, sizeof(int));
+        int border = _settings.WidgetFrame == WidgetFrame.None
+            ? unchecked((int)0xFFFFFFFE) // DWMWA_COLOR_NONE
+            : ColorTranslator.ToWin32(FrameColor);
         DwmSetWindowAttribute(Handle, 34, ref border, sizeof(int));
+    }
+
+    private Color FrameColor
+    {
+        get
+        {
+            switch (_settings.WidgetFrameColor)
+            {
+                case WidgetFrameColor.Neutral:
+                    return _p.Border;
+                case WidgetFrameColor.App:
+                    return _p.Accent;
+                case WidgetFrameColor.Battery:
+                    var lowest = _slots.Where(s => s.Online && s.Reading.Percent is not null).MinBy(s => s.Reading.Percent);
+                    return lowest is null ? _p.Border : _p.Level(lowest.Reading.Percent!.Value, lowest.Reading.Charging);
+                default:
+                    return Theme.AccentFor(_p.Light, Enum.Parse<AccentColor>(_settings.WidgetFrameColor.ToString()));
+            }
+        }
+    }
+
+    private void PaintFrame(Graphics g)
+    {
+        float dpi = DeviceDpi / 96f;
+        float w = _settings.WidgetFrame switch
+        {
+            WidgetFrame.Medium => MathF.Round(2 * dpi),
+            WidgetFrame.Thick => MathF.Round(3.5f * dpi),
+            WidgetFrame.Thin when !Windows11 => 1, // Windows 10 nie rysuje ramki sam
+            _ => 0,
+        };
+        if (w <= 0)
+            return;
+        float radius = !Windows11 ? 0 : _settings.WidgetCorners switch { WidgetCorners.Square => 0, WidgetCorners.Small => 4 * dpi, _ => 8 * dpi };
+        var inner = RectangleF.Inflate(ClientRectangle, -w, -w);
+        // Wypełniamy wszystko poza wnętrzem – rogi przycina Windows, więc nie zostają szczeliny.
+        using var path = new GraphicsPath(FillMode.Alternate);
+        path.AddRectangle(RectangleF.Inflate(ClientRectangle, 1, 1));
+        if (radius - w > 0.5f)
+        {
+            using var rounded = FluentMenu.RoundedPath(inner, radius - w);
+            path.AddPath(rounded, false);
+        }
+        else
+        {
+            path.AddRectangle(inner);
+        }
+        using var brush = new SolidBrush(FrameColor);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.FillPath(brush, path);
     }
 
     /// <summary>Zawsze na wierzchu, przezroczystość, styl i blokada z ustawień.</summary>
     public void ApplySettings()
     {
+        ApplyTheme();
         TopMost = _settings.WidgetTopMost;
         EnsureTopMost(onlyIfLost: false);
         Cursor = _settings.WidgetLocked ? Cursors.Default : Cursors.SizeAll;
@@ -313,13 +394,28 @@ public sealed class WidgetForm : Form
         _slots = _getSlots();
         if (Visible)
             AnimateBars(fromZero: false);
+        ApplyBorder(); // ramka „według najniższej baterii”
         ApplySize();
         Invalidate();
     }
 
-    private float S => DeviceDpi / 96f;
+    private float S => DeviceDpi / 96f * _settings.WidgetScale / 100f;
+
+    /// <summary>Wysokość wiersza w trybie pełnym – niższa bez stanu i / lub paska.</summary>
+    private float RowHeight => (_settings.WidgetShowStatus, _settings.WidgetShowBars) switch
+    {
+        (true, true) => 62,
+        (true, false) => 54,
+        (false, true) => 52,
+        _ => 44,
+    };
 
     private bool Minimal => _settings.WidgetStyle == WidgetStyle.Minimal;
+
+    private bool Horizontal => _settings.WidgetOrientation == WidgetOrientation.Horizontal;
+
+    /// <summary>Liczba kolumn w trybie pełnym (pionowo zawsze 1) – ustala ją <see cref="ApplySize"/>.</summary>
+    private int _columns = 1;
 
     private void ApplySize()
     {
@@ -334,27 +430,33 @@ public sealed class WidgetForm : Form
         {
             float s = S;
             EnsureFonts(s);
-            float w = 2 * MinPad * s;
-            foreach (var slot in _slots)
-                w += MinIcon * s + MinGap * s + MeasurePct(slot).Width + (Charging(slot) ? MinBolt * s : 0);
-            w += (_slots.Count - 1) * MinBetween * s;
-            size = new Size((int)Math.Ceiling(w), (int)(36 * s));
+            var widths = _slots.Select(slot => MinimalWidth(slot, s)).ToList();
+            size = Horizontal
+                ? new Size((int)Math.Ceiling(2 * MinPad * s + widths.Sum() + (_slots.Count - 1) * MinBetween * s), (int)(36 * s))
+                : new Size((int)Math.Ceiling(2 * MinPad * s + widths.Max()), (int)((2 * MinPadY + _slots.Count * MinRow) * s));
         }
         else
         {
             // szerokość dopasowana do najdłuższej nazwy (np. „Logitech G Pro X Superlight 2”), min. 290 px
+            // (w poziomie 200 px – kilka urządzeń obok siebie ma nie zajmować całego ekranu)
             float s = S;
             EnsureFonts(s);
             const TextFormatFlags mf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
-            float need = 290 * s;
+            float need = (Horizontal ? 200 : 290) * s;
             foreach (var slot in _slots)
             {
                 float name = TextRenderer.MeasureText(slot.Name, _fonts!.Name, Size.Empty, mf).Width;
                 float pct = TextRenderer.MeasureText(slot.PercentText, _fonts.Pct, Size.Empty, mf).Width
                             + (Charging(slot) ? 18 * s : 0);
                 need = Math.Max(need, (10 + 34 + 10) * s + name + 10 * s + pct + 14 * s);
+                if (Horizontal && _settings.WidgetShowStatus) // węższa kolumna – stan („Słuchawki · ok. 3 dni”) też musi się zmieścić
+                    need = Math.Max(need, (10 + 34 + 10 + 14) * s + TextRenderer.MeasureText(slot.ShortStatus, _fonts.Sub, Size.Empty, mf).Width);
             }
-            size = new Size((int)Math.Ceiling(Math.Min(need, 520 * s)), (int)((8 + _slots.Count * 62) * s));
+            int column = (int)Math.Ceiling(Math.Min(need, 520 * s));
+            // Poziomo: tyle kolumn, ile mieści ekran – reszta urządzeń przechodzi do kolejnego rzędu.
+            _columns = Horizontal ? Math.Clamp(HomeScreen.Bounds.Width / column, 1, _slots.Count) : 1;
+            int rows = (_slots.Count + _columns - 1) / _columns;
+            size = new Size(column * _columns, (int)((8 + rows * RowHeight) * s));
         }
         if (ClientSize != size)
         {
@@ -370,7 +472,10 @@ public sealed class WidgetForm : Form
     private void KeepOnScreen()
     {
         if (_settings.WidgetX is not int x || _settings.WidgetY is not int y)
+        {
+            PlaceInitially(); // położenie domyślne trzyma się prawego dolnego rogu także po zmianie rozmiaru
             return;
+        }
         // Cały ekran monitora (nie tylko obszar roboczy) – widget wolno postawić także na pasku zadań.
         var b = Screen.FromPoint(new Point(x, y)).Bounds;
         int left = Math.Max(b.Left, Math.Min(x, b.Right - Width));
@@ -379,9 +484,18 @@ public sealed class WidgetForm : Form
             Location = new Point(left, top);
     }
 
+    /// <summary>Monitor, na którym użytkownik postawił widget (domyślnie główny).</summary>
+    private Screen HomeScreen => _settings.WidgetX is int x && _settings.WidgetY is int y
+        ? Screen.FromPoint(new Point(x, y))
+        : Screen.PrimaryScreen!;
+
+    private const float MinPadY = 4, MinRow = 28; // minimalny w pionie
     private const float MinPad = 12, MinIcon = 20, MinGap = 6, MinBetween = 16, MinBolt = 13;
 
     private static bool Charging(DeviceSlot slot) => slot.Reading is { State: DeviceState.Online, Charging: true };
+
+    private float MinimalWidth(DeviceSlot slot, float s) =>
+        (MinIcon + MinGap + (Charging(slot) ? MinBolt : 0)) * s + MeasurePct(slot).Width;
 
     private Size MeasurePct(DeviceSlot slot) =>
         TextRenderer.MeasureText(PctText(slot), _fonts!.Mini, Size.Empty, TextFormatFlags.NoPadding);
@@ -449,6 +563,7 @@ public sealed class WidgetForm : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+        PaintFrame(g);
 
         if (_slots.Count == 0)
         {
@@ -462,13 +577,16 @@ public sealed class WidgetForm : Form
             return;
         }
 
-        float y = 4 * s;
-        foreach (var slot in _slots)
+        bool showStatus = _settings.WidgetShowStatus, showBars = _settings.WidgetShowBars;
+        float pctTop = showStatus || showBars ? 11 : 8, nameTop = showStatus ? 11 : showBars ? 16 : 13;
+        float column = ClientSize.Width / (float)_columns;
+        for (int i = 0; i < _slots.Count; i++)
         {
+            var slot = _slots[i];
             var reading = slot.Reading;
             bool online = reading.State == DeviceState.Online;
             int? pct = online ? reading.Percent : slot.LastKnownPercent;
-            var row = new RectangleF(10 * s, y, ClientSize.Width - 20 * s, 62 * s);
+            var row = new RectangleF(i % _columns * column + 10 * s, (4 + i / _columns * RowHeight) * s, column - 20 * s, RowHeight * s);
 
             // Symbol urządzenia w kółku
             float cs = 34 * s;
@@ -486,21 +604,25 @@ public sealed class WidgetForm : Form
             var pctSize = TextRenderer.MeasureText(g, pctText, f.Pct, Size.Empty, flags);
             float pctX = right - pctSize.Width;
             Color pctColor = !online ? _p.Disabled : reading.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
-            TextRenderer.DrawText(g, pctText, f.Pct, new Point((int)pctX, (int)(row.Y + 11 * s)), pctColor, flags);
+            TextRenderer.DrawText(g, pctText, f.Pct, new Point((int)pctX, (int)(row.Y + pctTop * s)), pctColor, flags);
             if (online && reading.Charging)
             {
-                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)(pctX - 16 * s), (int)(row.Y + 17 * s)), _p.AccentText, flags);
+                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)(pctX - 16 * s), (int)(row.Y + (pctTop + 6) * s)), _p.AccentText, flags);
                 pctX -= 18 * s;
             }
 
             // Nazwa i stan
-            string sub = slot.ShortStatus;
-            var nameRect = new Rectangle((int)textX, (int)(row.Y + 11 * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
+            var nameRect = new Rectangle((int)textX, (int)(row.Y + nameTop * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
             TextRenderer.DrawText(g, slot.Name, f.Name, nameRect, _p.Text, flags | TextFormatFlags.EndEllipsis);
-            var subRect = new Rectangle((int)textX, (int)(row.Y + 29 * s), (int)(right - textX), (int)(15 * s));
-            TextRenderer.DrawText(g, sub, f.Sub, subRect, _p.Secondary, flags | TextFormatFlags.EndEllipsis);
+            if (showStatus)
+            {
+                var subRect = new Rectangle((int)textX, (int)(row.Y + 29 * s), (int)(right - textX), (int)(15 * s));
+                TextRenderer.DrawText(g, slot.ShortStatus, f.Sub, subRect, _p.Secondary, flags | TextFormatFlags.EndEllipsis);
+            }
 
             // Pasek
+            if (!showBars)
+                continue;
             float barY = row.Bottom - 13 * s, barH = 4 * s, barW = right - textX;
             FluentMenu.FillRounded(g, _p.Track, new RectangleF(textX, barY, barW, barH), barH / 2);
             double shownPct = ShownPercent(slot);
@@ -509,16 +631,19 @@ public sealed class WidgetForm : Form
                 var c = online ? _p.Level(lv, reading.Charging) : _p.Disabled;
                 FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, (float)(barW * shownPct / 100)), barH), barH / 2);
             }
-
-            y += 62 * s;
         }
     }
 
-    /// <summary>Tryb minimalny: [sylwetka myszy] 29%   [sylwetka słuchawek] 48%.</summary>
+    /// <summary>
+    /// Tryb minimalny: [sylwetka myszy] 29%   [sylwetka słuchawek] 48% – obok siebie albo jedno pod drugim
+    /// (wtedy procenty są wyrównane do prawej).
+    /// </summary>
     private void PaintMinimal(Graphics g, Fonts f, float s, TextFormatFlags flags)
     {
+        bool horizontal = Horizontal;
         float x = MinPad * s;
-        float h = ClientSize.Height;
+        float y = horizontal ? 0 : MinPadY * s;
+        float h = horizontal ? ClientSize.Height : MinRow * s;
         foreach (var slot in _slots)
         {
             var r = slot.Reading;
@@ -529,21 +654,29 @@ public sealed class WidgetForm : Form
             var fill = !online ? _p.Disabled : _p.Level(pct ?? 0, r.Charging);
             var outline = !online ? _p.Disabled : !r.Charging && pct <= 15 ? _p.Danger : _p.Text;
             TrayIconRenderer.DrawSilhouette(g, slot.Kind, (int)Math.Round(ShownPercent(slot)), fill, outline,
-                Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(x, (h - icon) / 2, icon, icon));
-            x += icon + MinGap * s;
+                Color.FromArgb(_p.Light ? 45 : 70, _p.Text), new RectangleF(x, y + (h - icon) / 2, icon, icon));
+            x = horizontal ? x + icon + MinGap * s : ClientSize.Width - MinPad * s - MinimalWidth(slot, s) + icon + MinGap * s;
 
             if (Charging(slot))
             {
                 var bs = TextRenderer.MeasureText(g, Glyphs.Bolt, f.Bolt, Size.Empty, flags);
-                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)x, (int)((h - bs.Height) / 2)), _p.AccentText, flags);
+                TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)x, (int)(y + (h - bs.Height) / 2)), _p.AccentText, flags);
                 x += MinBolt * s;
             }
 
             string text = PctText(slot);
             var size = TextRenderer.MeasureText(g, text, f.Mini, Size.Empty, flags);
             Color c = !online ? _p.Disabled : r.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
-            TextRenderer.DrawText(g, text, f.Mini, new Point((int)x, (int)((h - size.Height) / 2)), c, flags);
-            x += size.Width + MinBetween * s;
+            TextRenderer.DrawText(g, text, f.Mini, new Point((int)x, (int)(y + (h - size.Height) / 2)), c, flags);
+            if (horizontal)
+            {
+                x += size.Width + MinBetween * s;
+            }
+            else
+            {
+                x = MinPad * s;
+                y += h;
+            }
         }
     }
 

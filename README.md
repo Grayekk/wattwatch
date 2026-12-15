@@ -85,7 +85,7 @@ i uruchom. Plik nie jest podpisany certyfikatem – SmartScreen może pokazać �
 | | |
 |---|---|
 | 🔋 **Pasek zadań** | logo WattWatch, najniższy poziom baterii albo osobna ikona dla każdego urządzenia; po najechaniu – lista urządzeń |
-| 🪟 **Widget** | pełny lub minimalny, przezroczystość 0–50%, zawsze na wierzchu, **pamięta położenie**, blokada, **chowa się pod kursorem** i przepuszcza kliknięcia (Ctrl – pokaż) |
+| 🪟 **Widget** | pełny lub minimalny, **pionowo lub poziomo**, **własna ramka** (grubość, kolor, też według najniższej baterii), rogi, tło i rozmiar 80–150%, przezroczystość 0–50%, zawsze na wierzchu, **pamięta położenie**, blokada, **chowa się pod kursorem** i przepuszcza kliknięcia (Ctrl – pokaż) |
 | ⚡ **Od razu** | włączenie / podłączenie urządzenia, Bluetooth, wybudzenie komputera → nowy odczyt w ~2 s; wyłączone urządzenia znikają same |
 | ⏱️ **Czas pracy** | szacowany z tempa rozładowania, np. „Mysz · ok. 7 dni” |
 | 🔔 **Powiadomienia** | niski poziom (10–30%, też osobno dla urządzenia) i „naładowano” na ładowarce (80 / 90 / 100%) |
@@ -216,7 +216,7 @@ put it somewhere permanent and run it. The file isn't code-signed – SmartScree
 | | |
 |---|---|
 | 🔋 **Taskbar** | the WattWatch logo, the lowest battery level or a separate icon per device; hover for the device list |
-| 🪟 **Widget** | full or minimal, 0–50% transparency, always on top, **remembers its position**, lock, **hides under the cursor** and lets clicks through (hold Ctrl to show) |
+| 🪟 **Widget** | full or minimal, **vertical or horizontal**, **custom frame** (width, color, or by lowest battery), corners, background and 80–150% size, 0–50% transparency, always on top, **remembers its position**, lock, **hides under the cursor** and lets clicks through (hold Ctrl to show) |
 | ⚡ **Instant** | device switched on / plugged in, Bluetooth connects, PC wakes up → new reading in ~2 s; devices that are off disappear |
 | ⏱️ **Time left** | estimated from the discharge rate, e.g. “Mouse · about 7 days left” |
 | 🔔 **Notifications** | low battery (10–30%, also per device) and “charged” on the charger (80 / 90 / 100%) |

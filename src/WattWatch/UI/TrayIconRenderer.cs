@@ -298,6 +298,7 @@ public static class Glyphs
     public const string Widget = "";
     public const string Pin = "";
     public const string Palette = "";
+    public const string Edit = "\uE70F";
     public const string Clock = "";
     public const string Bell = "";
     public const string Power = "";

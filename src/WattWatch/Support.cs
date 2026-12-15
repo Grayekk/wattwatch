@@ -80,6 +80,25 @@ public enum WidgetStyle
     Minimal,
 }
 
+public enum WidgetOrientation
+{
+    /// <summary>Urządzenia jedno pod drugim.</summary>
+    Vertical,
+    /// <summary>Urządzenia obok siebie.</summary>
+    Horizontal,
+}
+
+/// <summary>Grubość ramki widgetu.</summary>
+public enum WidgetFrame { None, Thin, Medium, Thick }
+
+/// <summary>Kolor ramki: neutralny, kolor aplikacji, poziom najsłabszej baterii albo stały (nazwy jak w <see cref="AccentColor"/>).</summary>
+public enum WidgetFrameColor { Neutral, App, Battery, Green, Red, Orange, Yellow, Blue, Indigo, Violet, White }
+
+public enum WidgetCorners { Round, Small, Square }
+
+/// <summary>Tło widgetu: jak motyw Windows, jasne, ciemne, czarne (OLED) albo zabarwione kolorem aplikacji.</summary>
+public enum WidgetBackground { System, Light, Dark, Black, Tint }
+
 public sealed class Settings
 {
     public static readonly int[] PollOptions = [30, 60, 120, 300, 900, 1800, 2700, 3600];
@@ -100,6 +119,50 @@ public sealed class Settings
     public bool ShowWidget { get; set; }
     public bool WidgetTopMost { get; set; } = true;
     public WidgetStyle WidgetStyle { get; set; } = WidgetStyle.Full;
+
+    /// <summary>Układ zapamiętany osobno dla każdego stylu (pełny domyślnie pionowo, minimalny poziomo).</summary>
+    public WidgetOrientation WidgetFullOrientation { get; set; } = WidgetOrientation.Vertical;
+    public WidgetOrientation WidgetMinimalOrientation { get; set; } = WidgetOrientation.Horizontal;
+
+    /// <summary>Układ bieżącego stylu widgetu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public WidgetOrientation WidgetOrientation
+    {
+        get => WidgetStyle == WidgetStyle.Minimal ? WidgetMinimalOrientation : WidgetFullOrientation;
+        set
+        {
+            if (WidgetStyle == WidgetStyle.Minimal)
+                WidgetMinimalOrientation = value;
+            else
+                WidgetFullOrientation = value;
+        }
+    }
+
+    public WidgetFrame WidgetFrame { get; set; } = WidgetFrame.Thin;
+    public WidgetFrameColor WidgetFrameColor { get; set; } = WidgetFrameColor.Neutral;
+    public WidgetCorners WidgetCorners { get; set; } = WidgetCorners.Round;
+    public WidgetBackground WidgetBackground { get; set; } = WidgetBackground.System;
+
+    /// <summary>Rozmiar widgetu w procentach.</summary>
+    public int WidgetScale { get; set; } = 100;
+    public static readonly int[] WidgetScaleOptions = [80, 90, 100, 115, 130, 150];
+
+    /// <summary>Tryb pełny: wiersz ze stanem („Mysz · ok. 3 dni”) i pasek poziomu.</summary>
+    public bool WidgetShowStatus { get; set; } = true;
+    public bool WidgetShowBars { get; set; } = true;
+
+    /// <summary>Domyślna ramka, rogi, tło, rozmiar i zawartość widgetu (bez stylu, układu i położenia).</summary>
+    public void ResetWidgetLook()
+    {
+        var d = new Settings();
+        WidgetFrame = d.WidgetFrame;
+        WidgetFrameColor = d.WidgetFrameColor;
+        WidgetCorners = d.WidgetCorners;
+        WidgetBackground = d.WidgetBackground;
+        WidgetScale = d.WidgetScale;
+        WidgetShowStatus = d.WidgetShowStatus;
+        WidgetShowBars = d.WidgetShowBars;
+    }
 
     /// <summary>Przezroczystość widgetu w procentach (0 = nieprzezroczysty).</summary>
     public int WidgetTransparency { get; set; }
@@ -144,6 +207,7 @@ public sealed class Settings
                 if (s.IconStyle == TrayIconStyle.PercentWithSymbol)
                     s.IconStyle = TrayIconStyle.Symbol;
                 s.WidgetTransparency = Math.Clamp(s.WidgetTransparency, 0, 50);
+                s.WidgetScale = Math.Clamp(s.WidgetScale, 80, 150);
                 return s;
             }
         }
