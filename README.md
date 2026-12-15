@@ -102,7 +102,7 @@ i uruchom. Plik nie jest podpisany certyfikatem – SmartScreen może pokazać �
 
 | | Urządzenia | Połączenie | Status |
 |:-:|---|---|---|
-| 🖱️ | **Logitech** – myszy i klawiatury (G Pro X Superlight 2, G502 X, MX…) | LIGHTSPEED · Unifying · Bolt · kabel | ✅ Superlight 2 |
+| 🖱️ | **Logitech** – myszy i klawiatury (G Pro X Superlight 2, G502 X PLUS, MX…) | LIGHTSPEED · Unifying · Bolt · kabel | ✅ Superlight 2, G502 X PLUS |
 | 🖱️ | **Razer** – myszy i klawiatury (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow… ~45 modeli) | HyperSpeed · dock · kabel | [🧪&nbsp;szukamy&nbsp;testera](../../issues/1) |
 | 🖱️ | **SteelSeries** – Aerox 3 / 5 / 9 Wireless, Rival 3 Wireless | odbiornik 2.4 GHz | [🧪&nbsp;szukamy&nbsp;testera](../../issues/1) |
 | 🖱️ | **Corsair** Slipstream – M65 RGB Ultra, M75, Dark Core RGB Pro SE, K65 PLUS Wireless | odbiornik · kabel | [🧪&nbsp;szukamy&nbsp;testera](../../issues/1) |
@@ -233,7 +233,7 @@ put it somewhere permanent and run it. The file isn't code-signed – SmartScree
 
 | | Devices | Connection | Status |
 |:-:|---|---|---|
-| 🖱️ | **Logitech** mice & keyboards (G Pro X Superlight 2, G502 X, MX…) | LIGHTSPEED · Unifying · Bolt · cable | ✅ Superlight 2 |
+| 🖱️ | **Logitech** mice & keyboards (G Pro X Superlight 2, G502 X PLUS, MX…) | LIGHTSPEED · Unifying · Bolt · cable | ✅ Superlight 2, G502 X PLUS |
 | 🖱️ | **Razer** mice & keyboards (Viper, DeathAdder, Basilisk, Naga, Cobra, BlackWidow… ~45 models) | HyperSpeed · dock · cable | [🧪&nbsp;tester&nbsp;wanted](../../issues/1) |
 | 🖱️ | **SteelSeries** Aerox 3 / 5 / 9 Wireless, Rival 3 Wireless | 2.4 GHz receiver | [🧪&nbsp;tester&nbsp;wanted](../../issues/1) |
 | 🖱️ | **Corsair** Slipstream: M65 RGB Ultra, M75, Dark Core RGB Pro SE, K65 PLUS Wireless | receiver · cable | [🧪&nbsp;tester&nbsp;wanted](../../issues/1) |
