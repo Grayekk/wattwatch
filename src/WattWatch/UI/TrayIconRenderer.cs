@@ -155,35 +155,41 @@ public static class TrayIconRenderer
             }
             case DeviceKind.Gamepad:
             {
-                // kontroler w stylu Xbox: górna krawędź, dwa uchwyty, wcięcie pośrodku
+                // pad: korpus z dwoma uchwytami, krzyżak po lewej, dwa przyciski po prawej
                 using var path = new GraphicsPath();
-                path.AddBezier(4.5f, 3.5f, 6.5f, 3f, 9.5f, 3f, 11.5f, 3.5f);
-                path.AddBezier(11.5f, 3.5f, 14.5f, 4f, 15.6f, 8f, 15.4f, 12.5f);
-                path.AddBezier(15.4f, 12.5f, 15.2f, 14.8f, 12.6f, 15.2f, 11.6f, 13.2f);
-                path.AddBezier(11.6f, 13.2f, 10.8f, 11.8f, 10f, 11f, 8f, 11f);
-                path.AddBezier(8f, 11f, 6f, 11f, 5.2f, 11.8f, 4.4f, 13.2f);
-                path.AddBezier(4.4f, 13.2f, 3.4f, 15.2f, 0.8f, 14.8f, 0.6f, 12.5f);
-                path.AddBezier(0.6f, 12.5f, 0.4f, 8f, 1.5f, 4f, 4.5f, 3.5f);
+                path.AddBezier(4.6f, 3.4f, 6.6f, 2.9f, 9.4f, 2.9f, 11.4f, 3.4f);
+                path.AddBezier(11.4f, 3.4f, 14.2f, 3.9f, 15.1f, 8.6f, 15.0f, 12.2f);
+                path.AddBezier(15.0f, 12.2f, 14.9f, 14.6f, 12.6f, 14.9f, 11.6f, 13.2f);
+                path.AddBezier(11.6f, 13.2f, 10.9f, 12.0f, 10.1f, 11.4f, 8f, 11.4f);
+                path.AddBezier(8f, 11.4f, 5.9f, 11.4f, 5.1f, 12.0f, 4.4f, 13.2f);
+                path.AddBezier(4.4f, 13.2f, 3.4f, 14.9f, 1.1f, 14.6f, 1.0f, 12.2f);
+                path.AddBezier(1.0f, 12.2f, 0.9f, 8.6f, 1.8f, 3.9f, 4.6f, 3.4f);
                 path.CloseFigure();
-                FillLevel(g, path, new RectangleF(0.5f, 3f, 15f, 12.5f), percent, fill, empty);
-                OutlineOf(g, path, outline, 1.3f);
-                using var dots = new SolidBrush(outline);
-                g.FillEllipse(dots, 3.3f, 5.6f, 2.4f, 2.4f);                 // gałka
-                g.FillEllipse(dots, 10.6f, 5.1f, 1.5f, 1.5f);                // przyciski
-                g.FillEllipse(dots, 12.0f, 6.5f, 1.5f, 1.5f);
-                g.FillEllipse(dots, 9.2f, 6.5f, 1.5f, 1.5f);
+                FillLevel(g, path, new RectangleF(1f, 3f, 14f, 12f), percent, fill, empty);
+                using var pen = new Pen(outline, 1.4f) { LineJoin = LineJoin.Round };
+                g.DrawPath(pen, path);
+                using var marks = new SolidBrush(outline);
+                g.FillRectangle(marks, 3.1f, 6.8f, 3.6f, 1.3f);              // krzyżak
+                g.FillRectangle(marks, 4.25f, 5.65f, 1.3f, 3.6f);
+                g.FillEllipse(marks, 9.9f, 7.0f, 2.1f, 2.1f);               // przyciski
+                g.FillEllipse(marks, 11.7f, 5.2f, 2.1f, 2.1f);
                 break;
             }
             case DeviceKind.Earbuds:
             {
                 // dwie słuchawki douszne: główka + nóżka (lewa z nóżką po prawej, prawa – lustrzanie)
-                foreach (var (x, mirror) in new[] { (0.5f, false), (9.5f, true) })
+                // jeden ciągły kontur (główka + nóżka), żeby obrys był tej samej grubości co w innych ikonach
+                foreach (bool mirror in new[] { false, true })
                 {
-                    using var bud = new GraphicsPath { FillMode = FillMode.Winding };
-                    bud.AddEllipse(x, 1f, 6f, 6f);
-                    bud.AddPath(UI.FluentMenu.RoundedPath(new RectangleF(mirror ? x + 0.5f : x + 3.5f, 4f, 2f, 11f), 1f), false);
-                    FillLevel(g, bud, new RectangleF(x, 1f, 6f, 14f), percent, fill, empty);
-                    OutlineOf(g, bud, outline, 1.2f);
+                    using var bud = EarbudPath();
+                    if (mirror)
+                    {
+                        using var m = new Matrix(-1, 0, 0, 1, 16, 0);
+                        bud.Transform(m);
+                    }
+                    FillLevel(g, bud, new RectangleF(mirror ? 9.3f : 0.7f, 1f, 6f, 14.3f), percent, fill, empty);
+                    using var pen = new Pen(outline, 1.3f) { LineJoin = LineJoin.Round };
+                    g.DrawPath(pen, bud);
                 }
                 break;
             }
@@ -219,16 +225,21 @@ public static class TrayIconRenderer
     /// <summary>Sama bateria (ikona zbiorcza) – rysowana przez <see cref="DrawSilhouette"/>.</summary>
     public const DeviceKind BatteryShape = (DeviceKind)(-1);
 
-    /// <summary>Kontur sumy kształtów (bez linii wewnętrznych tam, gdzie kształty się łączą).</summary>
-    private static void OutlineOf(Graphics g, GraphicsPath path, Color color, float width)
+    /// <summary>Lewa słuchawka douszna: okrągła główka i nóżka po prawej stronie, jako jeden zamknięty kontur.</summary>
+    private static GraphicsPath EarbudPath()
     {
-        using var pen = new Pen(color, width);
-        using var widened = (GraphicsPath)path.Clone();
-        widened.Widen(pen);
-        using var ring = new Region(widened);
-        ring.Exclude(path);
-        using var b = new SolidBrush(color);
-        g.FillRegion(b, ring);
+        const float cx = 3.7f, cy = 4.0f, r = 3.0f;      // główka
+        const float sl = 4.0f, sr = 6.5f, bottom = 14.6f; // nóżka: lewa/prawa krawędź, dół
+        float aRight = MathF.Acos((sr - cx) / r) * 180f / MathF.PI; // miejsca styku nóżki z główką
+        float aLeft = MathF.Acos((sl - cx) / r) * 180f / MathF.PI;
+        var p = new GraphicsPath();
+        // od prawej krawędzi nóżki dookoła główki (przez górę) do lewej krawędzi nóżki
+        p.AddArc(cx - r, cy - r, 2 * r, 2 * r, aRight, -(360f - (aLeft - aRight)));
+        float w = sr - sl;
+        p.AddLine(sl, cy + r * MathF.Sin(aLeft * MathF.PI / 180f), sl, bottom - w / 2);
+        p.AddArc(sl, bottom - w, w, w, 180, -180);
+        p.CloseFigure();
+        return p;
     }
 
     /// <summary>Ikona rodzaju urządzenia do menu i widgetu: ten sam kształt co na pasku, sam kontur.</summary>
