@@ -191,6 +191,9 @@ public sealed class Settings
     /// <summary>Powiadomienie, gdy urządzenie na ładowarce dojdzie do <see cref="ChargedTarget"/>.</summary>
     public bool ChargedNotifications { get; set; } = true;
 
+    /// <summary>Płynne animacje – niezależnie od „Efektów animacji” w Windows.</summary>
+    public bool Animations { get; set; } = true;
+
     /// <summary>Sprawdzanie nowych wersji na GitHubie (jedyne połączenie z internetem).</summary>
     public bool CheckUpdates { get; set; } = true;
     public int ChargedTarget { get; set; } = 100;

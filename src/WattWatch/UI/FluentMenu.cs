@@ -23,28 +23,28 @@ public sealed record MenuPalette(
     Color Danger)
 {
     public static MenuPalette Dark { get; } = new(false,
-        Background: Color.FromArgb(0x2B, 0x2B, 0x2B),
-        Border: Color.FromArgb(0x45, 0x45, 0x45),
-        Hover: Color.FromArgb(0x3A, 0x3A, 0x3A),
+        Background: Color.FromArgb(0x1F, 0x20, 0x23),
+        Border: Color.FromArgb(0x3C, 0x3E, 0x45),
+        Hover: Color.FromArgb(0x34, 0x36, 0x3C),
         Text: Color.FromArgb(0xFF, 0xFF, 0xFF),
-        Secondary: Color.FromArgb(0xC8, 0xC8, 0xC8),   // ~10:1 na tle
-        Disabled: Color.FromArgb(0x8C, 0x8C, 0x8C),
-        Separator: Color.FromArgb(0x40, 0x40, 0x40),
-        Track: Color.FromArgb(0x48, 0x48, 0x48),
+        Secondary: Color.FromArgb(0xBD, 0xC0, 0xC8),   // ~10:1 na tle
+        Disabled: Color.FromArgb(0x8D, 0x90, 0x9A),
+        Separator: Color.FromArgb(0x31, 0x33, 0x39),
+        Track: Color.FromArgb(0x40, 0x43, 0x4B),
         Accent: Color.FromArgb(0x3D, 0xD6, 0x8C),
         AccentText: Color.FromArgb(0x3D, 0xD6, 0x8C),   // ~8:1
         Warning: Color.FromArgb(0xFF, 0xB0, 0x20),
         Danger: Color.FromArgb(0xFF, 0x6B, 0x6B));
 
     public static MenuPalette LightTheme { get; } = new(true,
-        Background: Color.FromArgb(0xF9, 0xF9, 0xF9),
-        Border: Color.FromArgb(0xD6, 0xD6, 0xD6),
-        Hover: Color.FromArgb(0xEA, 0xEA, 0xEA),
-        Text: Color.FromArgb(0x1A, 0x1A, 0x1A),
-        Secondary: Color.FromArgb(0x5A, 0x5A, 0x5A),   // ~6.6:1
-        Disabled: Color.FromArgb(0x8A, 0x8A, 0x8A),
-        Separator: Color.FromArgb(0xE3, 0xE3, 0xE3),
-        Track: Color.FromArgb(0xDC, 0xDC, 0xDC),
+        Background: Color.FromArgb(0xFA, 0xFA, 0xFB),
+        Border: Color.FromArgb(0xD6, 0xD8, 0xDE),
+        Hover: Color.FromArgb(0xEA, 0xEB, 0xEF),
+        Text: Color.FromArgb(0x17, 0x18, 0x1C),
+        Secondary: Color.FromArgb(0x57, 0x5A, 0x63),   // ~6.6:1
+        Disabled: Color.FromArgb(0x84, 0x88, 0x92),
+        Separator: Color.FromArgb(0xE4, 0xE5, 0xEA),
+        Track: Color.FromArgb(0xDC, 0xDE, 0xE4),
         Accent: Color.FromArgb(0x12, 0xA1, 0x50),
         AccentText: Color.FromArgb(0x0E, 0x6E, 0x37),   // ~6:1
         Warning: Color.FromArgb(0xC2, 0x6A, 0x00),
@@ -88,13 +88,14 @@ public sealed class FluentMenuRenderer(Func<MenuPalette> palette) : ToolStripRen
     {
         if (e.Item is DeviceCardItem or HeaderItem or UpdateBannerItem)
             return;
-        if (!e.Item.Selected || !e.Item.Enabled)
+        double hover = Hover.Of(e.Item);
+        if (hover <= 0)
             return;
         float s = MenuGrid.Scale(e.Item);
         float left = MenuGrid.X(e.Item, MenuGrid.Edge), right = MenuGrid.Right(e.Item, MenuGrid.Edge);
         var r = new RectangleF(left, 1 * s, right - left, e.Item.Height - 2 * s);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        FluentMenu.FillRounded(e.Graphics, P.Hover, r, MenuGrid.Radius * s);
+        FluentMenu.FillRounded(e.Graphics, Anim.Blend(P.Background, P.Hover, hover), r, MenuGrid.Radius * s);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -153,12 +154,13 @@ public sealed class FluentMenuRenderer(Func<MenuPalette> palette) : ToolStripRen
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
     {
         // Elementy jednokrotnego wyboru: znacznik ✓ (glif) w kolorze akcentu.
-        if (e.Item is not RadioMenuItem)
+        if (e.Item is not RadioMenuItem radio)
             return;
         float s = e.Item.Owner?.DeviceDpi / 96f ?? 1f;
-        var r = e.ImageRectangle;
+        var r = e.ImageRectangle with { Y = 0, Height = e.Item.Height }; // na środku wiersza, równo z tekstem
         using var font = new Font(Glyphs.Family, 11f * s, GraphicsUnit.Pixel);
-        TextRenderer.DrawText(e.Graphics, Glyphs.Check, font, r, P.AccentText,
+        var back = Anim.Blend(P.Background, P.Hover, Hover.Of(radio));
+        TextRenderer.DrawText(e.Graphics, Glyphs.Check, font, r, Anim.Blend(back, P.AccentText, radio.CheckShown),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
@@ -258,6 +260,19 @@ public sealed class RadioMenuItem : ToolStripMenuItem
         Click += onClick;
         AccessibleRole = AccessibleRole.RadioButton;
     }
+
+    /// <summary>Widoczność znacznika ✓ 0…1 – po wyborze opcji pojawia się płynnie.</summary>
+    internal double CheckShown { get; private set; } = 1;
+    private IDisposable? _anim;
+
+    protected override void OnCheckedChanged(EventArgs e)
+    {
+        base.OnCheckedChanged(e);
+        _anim?.Dispose();
+        CheckShown = 1;
+        if (Checked && Owner is { Visible: true })
+            _anim = Anim.Run(160, t => { CheckShown = t; Invalidate(); });
+    }
 }
 
 /// <summary>Nagłówek menu: nazwa i wersja aplikacji oraz czas ostatniego odczytu.</summary>
@@ -296,7 +311,7 @@ public sealed class HeaderItem : ToolStripMenuItem
         var g = e.Graphics;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         using var glyph = new Font(Glyphs.Family, 14f * s, GraphicsUnit.Pixel);
-        using var title = new Font(FluentMenu.UiFamily, 13f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var title = FluentMenu.Semibold(13.5f * s);
         using var small = new Font(FluentMenu.UiFamily, 11.5f * s, GraphicsUnit.Pixel);
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         int gx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Content)), tx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Text));
@@ -339,12 +354,12 @@ public sealed class UpdateBannerItem : ToolStripMenuItem
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         float l = MenuGrid.X(this, MenuGrid.Edge), r = MenuGrid.Right(this, MenuGrid.Edge);
         var card = new RectangleF(l, 3 * s, r - l, Height - 6 * s);
-        var fill = Selected && Enabled ? ControlPaint.Light(p.Accent, 0.15f) : p.Accent;
-        FluentMenu.FillRounded(g, fill, card, 6 * s);
+        var fill = Anim.Blend(p.Accent, Color.White, 0.16 * Hover.Of(this));
+        FluentMenu.FillRounded(g, fill, card, MenuGrid.CardRadius * s);
         if (Progress is int pr)
         {
             using var shade = new SolidBrush(Color.FromArgb(70, 0, 0, 0));
-            using var clip = FluentMenu.RoundedPath(card, 6 * s);
+            using var clip = FluentMenu.RoundedPath(card, MenuGrid.CardRadius * s);
             var old = g.Clip;
             g.SetClip(clip, CombineMode.Intersect);
             g.FillRectangle(shade, card.X + card.Width * pr / 100f, card.Y, card.Width, card.Height);
@@ -353,7 +368,7 @@ public sealed class UpdateBannerItem : ToolStripMenuItem
         var ink = Theme.InkOn(p.Accent);
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis;
         using var glyph = new Font(Glyphs.Family, 15f * s, GraphicsUnit.Pixel);
-        using var font = new Font(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var font = FluentMenu.Semibold(13f * s);
         int gx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Content));
         TextRenderer.DrawText(g, "", glyph, new Rectangle(gx, (int)card.Y, (int)(20 * s), (int)card.Height), ink, flags);
         int tx = (int)Math.Round(MenuGrid.X(this, MenuGrid.Text));
@@ -396,6 +411,19 @@ public sealed class DeviceCardItem : ToolStripMenuItem
         int target = (_slot.Online ? _slot.Reading.Percent : _slot.LastKnownPercent) ?? 0;
         _barAnim?.Dispose();
         _barAnim = Anim.Run(450, t => { _shown = target * t; Invalidate(); });
+        RunSheen();
+    }
+
+    // ── ładowanie: delikatny błysk przesuwa się po pasku, dopóki menu jest otwarte ──
+    private double _sheen = -1;
+    private IDisposable? _sheenAnim;
+
+    private void RunSheen()
+    {
+        _sheenAnim?.Dispose();
+        _sheen = -1;
+        if (Anim.Enabled && _slot.Online && _slot.Reading.Charging && Owner is { Visible: true })
+            _sheenAnim = Anim.Run(2200, t => { _sheen = t; Invalidate(); }, RunSheen, linear: true);
     }
 
     public void Refresh()
@@ -409,6 +437,8 @@ public sealed class DeviceCardItem : ToolStripMenuItem
         }
         else if (Owner is not { Visible: true })
             _shown = target;
+        if (_sheen < 0)
+            RunSheen();
         ToolTipText = L.ClickToRefresh;
         AccessibleName = $"{_slot.KindLabel}: {_slot.Name}, {_slot.StatusText}";
         Invalidate();
@@ -425,60 +455,43 @@ public sealed class DeviceCardItem : ToolStripMenuItem
         // Karta: delikatnie wyróżnione tło, przy najechaniu mocniej.
         float cl = MenuGrid.X(this, MenuGrid.Edge), cr = MenuGrid.Right(this, MenuGrid.Edge);
         var card = new RectangleF(cl, 2 * s, cr - cl, Height - 4 * s);
-        FluentMenu.FillRounded(g, Selected ? p.Hover : Blend(p.Background, p.Hover, 0.45f), card, 6 * s);
+        FluentMenu.FillRounded(g, Anim.Blend(p.Background, p.Hover, 0.4 + 0.5 * Hover.Of(this)), card, MenuGrid.CardRadius * s);
+        using (var edge = new Pen(p.Separator, Math.Max(1f, s)))
+        using (var outline = FluentMenu.RoundedPath(RectangleF.Inflate(card, -0.5f * s, -0.5f * s), (MenuGrid.CardRadius - 0.5f) * s))
+            g.DrawPath(edge, outline);
 
         var reading = _slot.Reading;
         bool online = reading.State == DeviceState.Online;
         int? pct = online ? reading.Percent : _slot.LastKnownPercent;
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
 
-        // Symbol urządzenia w kółku
-        float cs = 32 * s;
-        var circle = new RectangleF(MenuGrid.X(this, MenuGrid.Content) - 2 * s, card.Y + (card.Height - cs) / 2, cs, cs);
-        using (var cb = new SolidBrush(p.Background))
-            g.FillEllipse(cb, circle);
-        float inset = cs * 0.24f;
-        TrayIconRenderer.DrawKindIcon(g, _slot.Kind, RectangleF.Inflate(circle, -inset, -inset), online ? p.Text : p.Disabled);
+        // Symbol urządzenia w zabarwionym kafelku
+        float cs = 34 * s;
+        var badge = new RectangleF(MenuGrid.X(this, MenuGrid.Content), card.Y + (card.Height - cs) / 2, cs, cs);
+        DeviceVisuals.DrawBadge(g, _slot, badge, p);
 
-        float textX = circle.Right + 12 * s;
-        float right = MenuGrid.Right(this, MenuGrid.Content);
+        float textX = badge.Right + 12 * s;
+        float right = MenuGrid.Right(this, MenuGrid.Content + 2);
+        var f = CardFonts.ForMenu(s);
 
         // Procent (+ glif błyskawicy przy ładowaniu – nie tylko kolor)
-        using var pctFont = new Font(FluentMenu.UiFamily, 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        string pctText = _slot.PercentText;
-        var pctSize = TextRenderer.MeasureText(g, pctText, pctFont, Size.Empty, flags);
-        float pctX = right - pctSize.Width;
-        Color pctColor = !online ? p.Disabled : reading.Charging ? p.AccentText : pct <= 15 ? p.Danger : p.Text;
-        TextRenderer.DrawText(g, pctText, pctFont, new Point((int)pctX, (int)(card.Y + 9 * s)), pctColor, flags);
+        float pctX = DeviceVisuals.DrawPercent(g, _slot.PercentText, f, right, card.Y + 7 * s, DeviceVisuals.PercentColor(_slot, p));
         if (online && reading.Charging)
         {
-            using var bolt = new Font(Glyphs.Family, 13f * s, GraphicsUnit.Pixel);
-            TextRenderer.DrawText(g, Glyphs.Bolt, bolt, new Point((int)(pctX - 16 * s), (int)(card.Y + 15 * s)), p.AccentText, flags);
+            TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)(pctX - 16 * s), (int)(card.Y + 15 * s)), p.AccentText, flags);
             pctX -= 18 * s;
         }
 
         // Nazwa i stan
-        using var nameFont = new Font(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var subFont = new Font(FluentMenu.UiFamily, 11.5f * s, GraphicsUnit.Pixel);
-        var nameRect = new Rectangle((int)textX, (int)(card.Y + 9 * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
-        TextRenderer.DrawText(g, _slot.Name, nameFont, nameRect, p.Text, flags | TextFormatFlags.EndEllipsis);
-
-        string sub = _slot.ShortStatus;
-        var subRect = new Rectangle((int)textX, (int)(card.Y + 27 * s), (int)(right - textX), (int)(15 * s));
-        TextRenderer.DrawText(g, sub, subFont, subRect, p.Secondary, flags | TextFormatFlags.EndEllipsis);
+        var nameRect = new Rectangle((int)textX, (int)(card.Y + 8 * s), (int)(pctX - textX - 6 * s), (int)(18 * s));
+        TextRenderer.DrawText(g, _slot.Name, f.Name, nameRect, p.Text, flags | TextFormatFlags.EndEllipsis);
+        var subRect = new Rectangle((int)textX, (int)(card.Y + 26 * s), (int)(right - textX), (int)(16 * s));
+        TextRenderer.DrawText(g, _slot.ShortStatus, f.Sub, subRect, p.Secondary, flags | TextFormatFlags.EndEllipsis);
 
         // Pasek
-        float barY = card.Bottom - 11 * s, barH = 4 * s, barW = right - textX;
-        FluentMenu.FillRounded(g, p.Track, new RectangleF(textX, barY, barW, barH), barH / 2);
-        if (pct is int lv && lv > 0 && _shown > 0.001)
-        {
-            var c = online ? p.Level(lv, reading.Charging) : p.Disabled;
-            FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, (float)(barW * _shown / 100)), barH), barH / 2);
-        }
+        var bar = new RectangleF(textX, card.Bottom - 12 * s, right - textX, 5 * s);
+        DeviceVisuals.DrawBar(g, bar, pct is > 0 ? _shown : 0, DeviceVisuals.LevelColor(_slot, p), p.Track, _sheen);
     }
-
-    private static Color Blend(Color a, Color b, float t) => Color.FromArgb(
-        (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
 }
 
 /// <summary>
@@ -493,7 +506,9 @@ public static class MenuGrid
     public const float Content = 16;
     /// <summary>Początek tekstu pozycji z ikoną.</summary>
     public const float Text = 44;
-    public const float Radius = 5;
+    public const float Radius = 6;
+    /// <summary>Zaokrąglenie kart urządzeń i banera.</summary>
+    public const float CardRadius = 8;
 
     public static float Scale(ToolStripItem item) => (item.Owner?.DeviceDpi ?? 96) / 96f;
 
@@ -531,6 +546,18 @@ public static class FluentMenu
     /// <summary>Segoe UI Variable (Windows 11) lub Segoe UI.</summary>
     public static string UiFamily => _uiFamily ??=
         TrayIconRenderer.TryFamily("Segoe UI Variable Text") is { } f ? f.Name : "Segoe UI";
+
+    private static string? _semibold, _semiboldDisplay;
+
+    /// <summary>Półgruba czcionka interfejsu; <paramref name="display"/> – krój do dużych liczb.</summary>
+    public static Font Semibold(float px, bool display = false)
+    {
+        static string Find(params string[] names) => names.FirstOrDefault(n => TrayIconRenderer.TryFamily(n) is not null) ?? "";
+        string family = display
+            ? _semiboldDisplay ??= Find("Segoe UI Variable Display Semib", "Segoe UI Semibold")
+            : _semibold ??= Find("Segoe UI Variable Text Semibold", "Segoe UI Semibold");
+        return family == "" ? new Font(UiFamily, px, FontStyle.Bold, GraphicsUnit.Pixel) : new Font(family, px, GraphicsUnit.Pixel);
+    }
 
     public static GraphicsPath RoundedPath(RectangleF r, float radius)
     {
@@ -574,7 +601,7 @@ public static class FluentMenu
     {
         if (!dropDown.IsHandleCreated)
             return;
-        int corner = 3; // DWMWCP_ROUNDSMALL
+        int corner = 2; // DWMWCP_ROUND
         DwmSetWindowAttribute(dropDown.Handle, 33, ref corner, sizeof(int));
         int border = ColorTranslator.ToWin32(p.Border);
         DwmSetWindowAttribute(dropDown.Handle, 34, ref border, sizeof(int));

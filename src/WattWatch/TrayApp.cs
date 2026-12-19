@@ -41,7 +41,7 @@ public sealed class TrayApp : ApplicationContext
     private long _absentSince;
 
     private HeaderItem _header = null!;
-    private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _autostartItem = null!;
+    private ToggleMenuItem _widgetItem = null!, _topMostItem = null!, _autostartItem = null!, _animationsItem = null!;
     private ToggleMenuItem _lowItem = null!, _chargedItem = null!;
     private ToolStripMenuItem _notifyMenu = null!;
     private ToolStripMenuItem _colorMenu = null!;
@@ -61,6 +61,7 @@ public sealed class TrayApp : ApplicationContext
     public TrayApp(bool updateNow = false)
     {
         Theme.Accent = _settings.Accent;
+        Anim.Enabled = _settings.Animations;
         _sources = [_logitech, new RazerSource(), new RazerHeadsetSource(), new HyperXSource(), new MchoseSource(),
                     new SteelSeriesSource(), new CorsairSource(), new PlayStationSource(), new SwitchSource(), new EightBitDoSource(),
                     new XInputSource(), new BluetoothSource()];
@@ -187,7 +188,7 @@ public sealed class TrayApp : ApplicationContext
         });
         var resetPos = Roomy(new ToolStripMenuItem("", null, (_, _) =>
         {
-            if (_widget is not { Visible: true })
+            if (_widget is not { IsOpen: true })
                 ShowWidget(true);
             _widget!.ResetPosition();
         }));
@@ -362,6 +363,15 @@ public sealed class TrayApp : ApplicationContext
             RefreshMenuState();
         });
 
+        // Niezależne od „Efektów animacji” Windows – aplikacja rysuje animacje sama.
+        _animationsItem = Toggle(() => L.Animations, Glyphs.Play, (_, _) =>
+        {
+            _settings.Animations = !_settings.Animations;
+            Anim.Enabled = true; // sam przełącznik jeszcze płynnie zmienia położenie
+            SaveAndRefreshMenu();
+            Anim.Enabled = _settings.Animations;
+        });
+
         // Urządzenia: które pokazywać (lista budowana przy każdym otwarciu)
         _devicesMenu = GlyphItem(() => L.Devices, Glyphs.Devices, null);
         _devicesMenu.DropDown.Opening += (_, _) => RebuildDevicesMenu();
@@ -396,6 +406,7 @@ public sealed class TrayApp : ApplicationContext
             _colorMenu,
             _intervalMenu,
             _notifyMenu,
+            _animationsItem,
             _autostartItem,
             _updatesItem,
             _languageMenu,
@@ -941,7 +952,29 @@ public sealed class TrayApp : ApplicationContext
             if (Anim.Enabled)
                 dd.Opacity = 0;   // płynne pojawienie się – start od przezroczystego
         };
-        dd.Opened += (_, _) => Anim.Run(140, t => { if (!dd.IsDisposed) dd.Opacity = t; });
+        dd.Opened += (_, _) => SlideIn(dd);
+        dd.Closed += (_, _) => Hover.Reset(dd);
+    }
+
+    /// <summary>Menu pojawia się i dojeżdża kilka pikseli: główne od paska zadań w górę, podmenu od strony menu.</summary>
+    private void SlideIn(ToolStripDropDown dd)
+    {
+        bool main = dd == _menu;
+        var target = dd.Location;
+        var last = target;
+        int distance = (int)Math.Round(8 * dd.DeviceDpi / 96f);
+        Anim.Run(main ? 180 : 140, t =>
+        {
+            if (dd.IsDisposed || !dd.Visible)
+                return;
+            dd.Opacity = Math.Min(1, t * 1.25);
+            if (dd.Location != last)
+                return; // układ sam przesunął menu (np. doszło urządzenie) – nie walczymy z nim
+            int offset = (int)Math.Round(distance * (1 - t));
+            last = main ? new Point(target.X, target.Y + offset) : new Point(target.X + offset, target.Y);
+            if (dd.Location != last)
+                dd.Location = last;
+        });
     }
 
     /// <summary>Kolory, glify i podglądy dopasowane do aktualnego motywu i DPI.</summary>
@@ -1033,13 +1066,14 @@ public sealed class TrayApp : ApplicationContext
         _header.Invalidate();
         RebuildCards();
 
-        _widgetItem.On = _widget is { Visible: true };
+        _widgetItem.On = _widget is { IsOpen: true };
         _topMostItem.On = _settings.WidgetTopMost;
         _lowItem.On = _settings.LowBatteryNotifications;
         _chargedItem.On = _settings.ChargedNotifications;
         foreach (var item in _notifyMenu.DropDownItems.OfType<RadioMenuItem>())
             item.Checked = item.Tag is string tag && (tag == $"low:{_settings.LowBatteryThreshold}" || tag == $"full:{_settings.ChargedTarget}");
         _autostartItem.On = Autostart.IsEnabled;
+        _animationsItem.On = _settings.Animations;
         _updatesItem.On = _settings.CheckUpdates;
         _lockItem.On = _settings.WidgetLocked;
         _hideOnHoverItem.On = _settings.WidgetHideOnHover;
@@ -1101,7 +1135,7 @@ public sealed class TrayApp : ApplicationContext
     /// <summary>Zmiana wyglądu widgetu – pokazuje go, żeby od razu było widać efekt.</summary>
     private void ApplyWidgetLook()
     {
-        if (_widget is not { Visible: true })
+        if (_widget is not { IsOpen: true })
             ShowWidget(true);
         _widget!.ApplySettings();
         SaveAndRefreshMenu();
@@ -1120,7 +1154,7 @@ public sealed class TrayApp : ApplicationContext
         ApplyWidgetLook();
     }
 
-    private void ToggleWidget() => ShowWidget(!(_widget is { Visible: true }));
+    private void ToggleWidget() => ShowWidget(!(_widget is { IsOpen: true }));
 
     private void ShowWidget(bool show)
     {
@@ -1131,11 +1165,11 @@ public sealed class TrayApp : ApplicationContext
                 _widget = new WidgetForm(() => VisibleSlots, _settings, _menu);
                 _widget.ScaleStep += StepWidgetScale;
             }
-            _widget.Show();
+            _widget.FadeIn();
         }
         else
         {
-            _widget?.Hide();
+            _widget?.FadeOut();
         }
         _settings.ShowWidget = show;
         SaveAndRefreshMenu();

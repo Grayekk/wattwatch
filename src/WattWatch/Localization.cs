@@ -211,6 +211,7 @@ public static class L
     }
 
     // Aktualizacje
+    public static string Animations => T("Płynne animacje", "Smooth animations");
     public static string CheckUpdates => T("Sprawdzaj aktualizacje", "Check for updates");
     public static string UpdateAvailable(string v) => T($"Zaktualizuj do wersji {v}", $"Update to version {v}");
     public static string UpdateDownloading(int p) => T($"Pobieranie aktualizacji… {p}%", $"Downloading update… {p}%");

@@ -12,24 +12,7 @@ public sealed class WidgetForm : Form
     private IReadOnlyList<DeviceSlot> _slots = [];
     private readonly Settings _settings;
     private MenuPalette _p = MenuPalette.Dark;
-    private Fonts? _fonts;
-
-    /// <summary>Czcionki tworzone raz na DPI, a nie przy każdym malowaniu.</summary>
-    private sealed class Fonts(float s) : IDisposable
-    {
-        public float Scale { get; } = s;
-        public Font Glyph { get; } = new(Glyphs.Family, 17f * s, GraphicsUnit.Pixel);
-        public Font Bolt { get; } = new(Glyphs.Family, 13f * s, GraphicsUnit.Pixel);
-        public Font Name { get; } = new(FluentMenu.UiFamily, 12.5f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        public Font Sub { get; } = new(FluentMenu.UiFamily, 11.5f * s, GraphicsUnit.Pixel);
-        public Font Pct { get; } = new(FluentMenu.UiFamily, 20f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-        public Font Mini { get; } = new(FluentMenu.UiFamily, 15f * s, FontStyle.Bold, GraphicsUnit.Pixel);
-
-        public void Dispose()
-        {
-            Glyph.Dispose(); Bolt.Dispose(); Name.Dispose(); Sub.Dispose(); Pct.Dispose(); Mini.Dispose();
-        }
-    }
+    private CardFonts? _fonts;
 
     public WidgetForm(Func<IReadOnlyList<DeviceSlot>> slots, Settings settings, ContextMenuStrip menu)
     {
@@ -199,6 +182,7 @@ public sealed class WidgetForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        _layerReady = false;
         ApplyBorder();
     }
 
@@ -316,17 +300,31 @@ public sealed class WidgetForm : Form
         set
         {
             _alpha = value;
-            if (_perPixel)
-                RenderLayered();
-            else
+            if (!_perPixel)
                 Opacity = value;
+            else if (!SetLayerAlpha()) // samo krycie – bez rysowania całego widgetu w każdej klatce
+                RenderLayered();
         }
     }
+
+    /// <summary>Czy Windows ma już obraz widgetu (wtedy wystarczy zmienić krycie).</summary>
+    private bool _layerReady;
+
+    private bool SetLayerAlpha()
+    {
+        if (!_layerReady || !IsHandleCreated || IsDisposed)
+            return false;
+        var blend = LayerBlend;
+        return UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 0, ref blend, 2 /* ULW_ALPHA */);
+    }
+
+    private BlendFunction LayerBlend => new() { SourceConstantAlpha = (byte)Math.Round(Math.Clamp(_alpha, 0, 1) * 255), AlphaFormat = 1 };
 
     private void SetPerPixel(bool on)
     {
         if (on == _perPixel)
             return;
+        _layerReady = false;
         _alpha = Alpha;
         if (on)
         {
@@ -395,8 +393,8 @@ public sealed class WidgetForm : Form
         {
             var size = new NativePoint { X = w, Y = h };
             var source = new NativePoint();
-            var blend = new BlendFunction { SourceConstantAlpha = (byte)Math.Round(Math.Clamp(_alpha, 0, 1) * 255), AlphaFormat = 1 };
-            UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
+            var blend = LayerBlend;
+            _layerReady = UpdateLayeredWindow(Handle, IntPtr.Zero, IntPtr.Zero, ref size, dc, ref source, 0, ref blend, 2 /* ULW_ALPHA */);
         }
         finally
         {
@@ -511,7 +509,11 @@ public sealed class WidgetForm : Form
         if (_settings.WidgetHideOnHover) _hoverTimer.Start(); else _hoverTimer.Stop();
         _ghostAnim?.Dispose();
         ApplySize();
-        Alpha = _ghost ? 0 : TargetOpacity;
+        if (IsOpen)
+        {
+            _fade?.Dispose();
+            Alpha = _ghost ? 0 : TargetOpacity;
+        }
         Redraw();
     }
 
@@ -526,7 +528,7 @@ public sealed class WidgetForm : Form
     /// </summary>
     private void HoverTick()
     {
-        if (!_settings.WidgetHideOnHover || !Visible || IsDisposed || _dragging) // przeciągany nie znika po puszczeniu Ctrl
+        if (!_settings.WidgetHideOnHover || !Visible || !IsOpen || IsDisposed || _dragging) // przeciągany nie znika po puszczeniu Ctrl
             return;
         bool over = Bounds.Contains(Cursor.Position);
         bool ctrl = (ModifierKeys & Keys.Control) != 0;
@@ -540,6 +542,7 @@ public sealed class WidgetForm : Form
         _ghost = on;
         UpdateStyles(); // dodaje / zdejmuje „przezroczystość dla myszy”
         double from = Alpha, to = on ? 0 : TargetOpacity;
+        _fade?.Dispose();
         _ghostAnim?.Dispose();
         _ghostAnim = Anim.Run(on ? 110 : 180, t => { if (!IsDisposed) Alpha = from + (to - from) * t; });
         if (!on)
@@ -555,6 +558,41 @@ public sealed class WidgetForm : Form
 
     private static int TargetOf(DeviceSlot s) => (s.Online ? s.Reading.Percent : s.LastKnownPercent) ?? 0;
 
+    /// <summary>Widget włączony – także w trakcie pojawiania; false już od początku znikania.</summary>
+    public bool IsOpen { get; private set; }
+
+    public void FadeIn()
+    {
+        IsOpen = true;
+        if (Visible) // włączony ponownie, zanim zdążył zniknąć
+        {
+            FadeTo(_ghost ? 0 : TargetOpacity, 160);
+            return;
+        }
+        Alpha = 0; // bez mignięcia pełnym kryciem, zanim ruszy animacja
+        Show();
+    }
+
+    public void FadeOut()
+    {
+        IsOpen = false;
+        if (!Visible)
+            return;
+        _ghostAnim?.Dispose();
+        FadeTo(0, 130, () =>
+        {
+            if (!IsOpen && !IsDisposed)
+                Hide();
+        });
+    }
+
+    private void FadeTo(double to, int ms, Action? done = null)
+    {
+        double from = Alpha;
+        _fade?.Dispose();
+        _fade = Anim.Run(ms, t => { if (!IsDisposed) Alpha = from + (to - from) * t; }, done);
+    }
+
     private double ShownPercent(DeviceSlot s) => _shown.TryGetValue(s.Id, out var v) ? v : TargetOf(s);
 
     protected override void OnVisibleChanged(EventArgs e)
@@ -567,18 +605,19 @@ public sealed class WidgetForm : Form
             if (_perPixel)
                 RenderLayered();
         }
-        if (!Visible || !Anim.Enabled || _ghost)
+        if (!Visible || _ghost)
             return;
-        double target = TargetOpacity;
-        _fade?.Dispose();
-        _fade = Anim.Run(220, t => { if (!IsDisposed) Alpha = target * t; });
+        FadeTo(TargetOpacity, 220);
         AnimateBars(fromZero: true);
     }
 
     /// <summary>Paski / wypełnienie sylwetek płynnie dochodzą do aktualnego poziomu.</summary>
     private void AnimateBars(bool fromZero)
     {
-        var from = _slots.ToDictionary(s => s.Id, s => fromZero ? 0 : ShownPercent(s));
+        foreach (string gone in _shown.Keys.Except(_slots.Select(s => s.Id)).ToList())
+            _shown.Remove(gone);
+        // nowe urządzenie (nieznane w _shown): pasek rośnie od zera
+        var from = _slots.ToDictionary(s => s.Id, s => fromZero ? 0 : _shown.GetValueOrDefault(s.Id));
         var to = _slots.ToDictionary(s => s.Id, TargetOf);
         if (!fromZero && from.All(kv => Math.Abs(kv.Value - to[kv.Key]) < 0.5))
             return;
@@ -646,11 +685,11 @@ public sealed class WidgetForm : Form
             foreach (var slot in _slots)
             {
                 float name = TextRenderer.MeasureText(slot.Name, _fonts!.Name, Size.Empty, mf).Width;
-                float pct = TextRenderer.MeasureText(slot.PercentText, _fonts.Pct, Size.Empty, mf).Width
+                float pct = DeviceVisuals.MeasurePercent(slot.PercentText, _fonts)
                             + (Charging(slot) ? 18 * s : 0);
-                need = Math.Max(need, (10 + 34 + 10) * s + name + 10 * s + pct + 14 * s);
+                need = Math.Max(need, (10 + 34 + 11) * s + name + 10 * s + pct + 14 * s);
                 if (Horizontal && _settings.WidgetShowStatus) // węższa kolumna – stan („Słuchawki · ok. 3 dni”) też musi się zmieścić
-                    need = Math.Max(need, (10 + 34 + 10 + 14) * s + TextRenderer.MeasureText(slot.ShortStatus, _fonts.Sub, Size.Empty, mf).Width);
+                    need = Math.Max(need, (10 + 34 + 11 + 14) * s + TextRenderer.MeasureText(slot.ShortStatus, _fonts.Sub, Size.Empty, mf).Width);
             }
             int column = (int)Math.Ceiling(Math.Min(need, 520 * s));
             // Poziomo: tyle kolumn, ile mieści ekran – reszta urządzeń przechodzi do kolejnego rzędu.
@@ -748,7 +787,7 @@ public sealed class WidgetForm : Form
         if (_fonts is null || Math.Abs(_fonts.Scale - s) > 0.01f)
         {
             _fonts?.Dispose();
-            _fonts = new Fonts(s);
+            _fonts = new CardFonts(s);
         }
     }
 
@@ -860,23 +899,16 @@ public sealed class WidgetForm : Form
             int? pct = online ? reading.Percent : slot.LastKnownPercent;
             var row = new RectangleF(i % _columns * column + 10 * s, (4 + i / _columns * RowHeight) * s, column - 20 * s, RowHeight * s);
 
-            // Symbol urządzenia w kółku
+            // Symbol urządzenia w zabarwionym kafelku
             float cs = 34 * s;
-            var circle = new RectangleF(row.X, row.Y + (row.Height - cs) / 2, cs, cs);
-            using (var cb = new SolidBrush(_p.Hover))
-                g.FillEllipse(cb, circle);
-            float inset = cs * 0.24f;
-            TrayIconRenderer.DrawKindIcon(g, slot.Kind, RectangleF.Inflate(circle, -inset, -inset), online ? _p.Text : _p.Disabled);
+            var badge = new RectangleF(row.X, row.Y + (row.Height - cs) / 2, cs, cs);
+            DeviceVisuals.DrawBadge(g, slot, badge, _p);
 
-            float textX = circle.Right + 10 * s;
+            float textX = badge.Right + 11 * s;
             float right = row.Right - 4 * s;
 
             // Procent (+ glif błyskawicy przy ładowaniu)
-            string pctText = slot.PercentText;
-            var pctSize = TextRenderer.MeasureText(g, pctText, f.Pct, Size.Empty, flags);
-            float pctX = right - pctSize.Width;
-            Color pctColor = !online ? _p.Disabled : reading.Charging ? _p.AccentText : pct <= 15 ? _p.Danger : _p.Text;
-            TextRenderer.DrawText(g, pctText, f.Pct, new Point((int)pctX, (int)(row.Y + pctTop * s)), pctColor, flags);
+            float pctX = DeviceVisuals.DrawPercent(g, slot.PercentText, f, right, row.Y + (pctTop - 1) * s, DeviceVisuals.PercentColor(slot, _p));
             if (online && reading.Charging)
             {
                 TextRenderer.DrawText(g, Glyphs.Bolt, f.Bolt, new Point((int)(pctX - 16 * s), (int)(row.Y + (pctTop + 6) * s)), _p.AccentText, flags);
@@ -884,25 +916,19 @@ public sealed class WidgetForm : Form
             }
 
             // Nazwa i stan
-            var nameRect = new Rectangle((int)textX, (int)(row.Y + nameTop * s), (int)(pctX - textX - 6 * s), (int)(17 * s));
+            var nameRect = new Rectangle((int)textX, (int)(row.Y + nameTop * s), (int)(pctX - textX - 6 * s), (int)(18 * s));
             TextRenderer.DrawText(g, slot.Name, f.Name, nameRect, _p.Text, flags | TextFormatFlags.EndEllipsis);
             if (showStatus)
             {
-                var subRect = new Rectangle((int)textX, (int)(row.Y + 29 * s), (int)(right - textX), (int)(15 * s));
+                var subRect = new Rectangle((int)textX, (int)(row.Y + 29 * s), (int)(right - textX), (int)(16 * s));
                 TextRenderer.DrawText(g, slot.ShortStatus, f.Sub, subRect, _p.Secondary, flags | TextFormatFlags.EndEllipsis);
             }
 
             // Pasek
             if (!showBars)
                 continue;
-            float barY = row.Bottom - 13 * s, barH = 4 * s, barW = right - textX;
-            FluentMenu.FillRounded(g, _p.Track, new RectangleF(textX, barY, barW, barH), barH / 2);
-            double shownPct = ShownPercent(slot);
-            if (pct is int lv && lv > 0 && shownPct > 0.01)
-            {
-                var c = online ? _p.Level(lv, reading.Charging) : _p.Disabled;
-                FluentMenu.FillRounded(g, c, new RectangleF(textX, barY, Math.Max(barH, (float)(barW * shownPct / 100)), barH), barH / 2);
-            }
+            var bar = new RectangleF(textX, row.Bottom - 13 * s, right - textX, 5 * s);
+            DeviceVisuals.DrawBar(g, bar, pct is > 0 ? ShownPercent(slot) : 0, DeviceVisuals.LevelColor(slot, _p), _p.Track);
         }
     }
 
@@ -910,7 +936,7 @@ public sealed class WidgetForm : Form
     /// Tryb minimalny: sylwetka i procent obok niej (w pionie procenty wyrównane do prawej)
     /// albo procent pod sylwetką – wszystko wyśrodkowane.
     /// </summary>
-    private void PaintMinimal(Graphics g, Fonts f, float s, TextFormatFlags flags)
+    private void PaintMinimal(Graphics g, CardFonts f, float s, TextFormatFlags flags)
     {
         var (_, cells) = MinimalLayout(s);
         bool below = PercentBelow, horizontal = Horizontal;
@@ -963,6 +989,9 @@ public sealed class WidgetForm : Form
             Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
             _topMostGuard.Dispose();
             _hoverTimer.Dispose();
+            _fade?.Dispose();
+            _bars?.Dispose();
+            _ghostAnim?.Dispose();
             _fonts?.Dispose();
         }
         base.Dispose(disposing);
@@ -974,6 +1003,10 @@ public sealed class WidgetForm : Form
     [DllImport("user32.dll")]
     private static extern bool UpdateLayeredWindow(IntPtr hWnd, IntPtr screenDc, IntPtr position, ref NativePoint size,
         IntPtr sourceDc, ref NativePoint source, int colorKey, ref BlendFunction blend, int flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UpdateLayeredWindow(IntPtr hWnd, IntPtr screenDc, IntPtr position, IntPtr size,
+        IntPtr sourceDc, IntPtr source, int colorKey, ref BlendFunction blend, int flags);
 
     [DllImport("gdi32.dll")]
     private static extern IntPtr CreateCompatibleDC(IntPtr dc);
