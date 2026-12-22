@@ -179,6 +179,9 @@ public sealed class Settings
     public int? WidgetX { get; set; }
     public int? WidgetY { get; set; }
 
+    /// <summary>Monitor, do którego należy to położenie (null = ustawienia sprzed wersji 1.12.1).</summary>
+    public UI.WidgetMonitor? WidgetMonitor { get; set; }
+
     /// <summary>Zablokowane położenie – widgetu nie da się przeciągnąć.</summary>
     public bool WidgetLocked { get; set; }
 

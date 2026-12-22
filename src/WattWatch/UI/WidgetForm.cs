@@ -32,10 +32,10 @@ public sealed class WidgetForm : Form
 
         ApplyTheme();
         ApplySettings();
-        PlaceInitially();
+        PlaceWidget();
 
         MouseDown += OnDrag;
-        // Monitor odłączony / zmiana rozdzielczości: wracamy na zapisane miejsce (albo bezpieczne, jeśli go nie ma).
+        // Monitor odłączony / zmiana rozdzielczości któregokolwiek: widget zostaje w swoim miejscu na swoim monitorze.
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -55,7 +55,27 @@ public sealed class WidgetForm : Form
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
     {
         if (IsHandleCreated && !IsDisposed)
-            BeginInvoke(() => { ApplySize(); PlaceInitially(); ReassertSoon(); });
+            BeginInvoke(() => { ApplySize(); PlaceWidget(); ReassertSoon(); PlaceSoon(); });
+    }
+
+    /// <summary>
+    /// Po zmianie ekranów Windows sam przestawia okna, czasem dopiero po chwili (np. gdy monitor się budzi) –
+    /// sprawdzamy więc położenie jeszcze kilka razy.
+    /// </summary>
+    private void PlaceSoon()
+    {
+        foreach (int delay in new[] { 500, 2000, 5000 })
+        {
+            var t = new System.Windows.Forms.Timer { Interval = delay };
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                t.Dispose();
+                if (!IsDisposed)
+                    PlaceWidget();
+            };
+            t.Start();
+        }
     }
 
     private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
@@ -190,6 +210,7 @@ public sealed class WidgetForm : Form
     {
         base.OnDpiChanged(e);
         ApplySize();
+        PlaceWidget(); // Windows przy zmianie skalowania przesuwa okno po swojemu
         Redraw();
     }
 
@@ -693,44 +714,30 @@ public sealed class WidgetForm : Form
             }
             int column = (int)Math.Ceiling(Math.Min(need, 520 * s));
             // Poziomo: tyle kolumn, ile mieści ekran – reszta urządzeń przechodzi do kolejnego rzędu.
-            _columns = Horizontal ? Math.Clamp(HomeScreen.Bounds.Width / column, 1, _slots.Count) : 1;
+            _columns = Horizontal ? Math.Clamp(HomeBounds.Width / column, 1, _slots.Count) : 1;
             int rows = (_slots.Count + _columns - 1) / _columns;
             size = new Size(column * _columns, (int)((8 + rows * RowHeight) * s));
         }
         if (ClientSize != size)
         {
             ClientSize = size;
-            KeepOnScreen();
+            PlaceWidget();
         }
     }
 
-    /// <summary>
-    /// Lewy górny róg zostaje tam, gdzie postawił go użytkownik. Tylko gdy po zmianie rozmiaru widget
-    /// wystawałby poza ekran, jest chwilowo przesuwany – bez nadpisywania zapisanego położenia.
-    /// </summary>
-    private void KeepOnScreen()
+    /// <summary>Obszar monitora, na którym użytkownik postawił widget (domyślnie i po odłączeniu – główny).</summary>
+    private Rectangle HomeBounds => FindHome()?.Bounds ?? Screen.PrimaryScreen!.Bounds;
+
+    private MonitorArea? FindHome()
     {
-        // W trakcie przeciągania zapisane jest jeszcze STARE miejsce. Wejście na ekran o innym skalowaniu
-        // zmienia rozmiar widgetu – bez tego warunku wracał wtedy na poprzedni ekran i nie dał się przenieść.
-        if (_dragging)
-            return;
         if (_settings.WidgetX is not int x || _settings.WidgetY is not int y)
-        {
-            PlaceInitially(); // położenie domyślne trzyma się prawego dolnego rogu także po zmianie rozmiaru
-            return;
-        }
-        // Cały ekran monitora (nie tylko obszar roboczy) – widget wolno postawić także na pasku zadań.
-        var b = Screen.FromPoint(new Point(x, y)).Bounds;
-        int left = Math.Max(b.Left, Math.Min(x, b.Right - Width));
-        int top = Math.Max(b.Top, Math.Min(y, b.Bottom - Height));
-        if (Location != new Point(left, top))
-            Location = new Point(left, top);
+            return null;
+        var monitors = WidgetPlacement.Connected();
+        if (_settings.WidgetMonitor is { } saved)
+            return WidgetPlacement.FindHome(saved, monitors);
+        // Starsze ustawienia znają same współrzędne – monitor dopisuje PlaceWidget.
+        return WidgetPlacement.MostlyOn(new Rectangle(x, y, Math.Max(Width, 40), Math.Max(Height, 20)), monitors);
     }
-
-    /// <summary>Monitor, na którym użytkownik postawił widget (domyślnie główny).</summary>
-    private Screen HomeScreen => _settings.WidgetX is int x && _settings.WidgetY is int y
-        ? Screen.FromPoint(new Point(x, y))
-        : Screen.PrimaryScreen!;
 
     private const float MinPad = 12, MinIcon = 20, MinGap = 6, MinBetween = 16, MinBolt = 13;
 
@@ -792,24 +799,36 @@ public sealed class WidgetForm : Form
     }
 
     /// <summary>
-    /// Stawia widget w zapisanym miejscu. Jeśli tego miejsca nie ma (np. odłączony monitor),
-    /// używa prawego dolnego rogu ekranu głównego – ale zapisanego położenia NIE nadpisuje,
-    /// więc po podłączeniu monitora widget wraca na swoje miejsce.
+    /// Stawia widget w zapisanym miejscu jego monitora – także gdy układ ekranów przesunął się po zmianie
+    /// rozdzielczości albo gdy zmienił się rozmiar widgetu. Jeśli monitor jest odłączony, używa prawego
+    /// dolnego rogu ekranu głównego. Zapisanego położenia NIE nadpisuje, więc po przywróceniu
+    /// rozdzielczości albo podłączeniu monitora widget wraca dokładnie na swoje miejsce.
     /// </summary>
-    private void PlaceInitially()
+    private void PlaceWidget()
     {
-        if (_settings.WidgetX is int x && _settings.WidgetY is int y)
+        // W trakcie przeciągania zapisane jest jeszcze STARE miejsce. Wejście na ekran o innym skalowaniu
+        // zmienia rozmiar widgetu – bez tego warunku wracał wtedy na poprzedni ekran i nie dał się przenieść.
+        if (_dragging)
+            return;
+        Point target;
+        if (FindHome() is { } home)
         {
-            var r = new Rectangle(x, y, Math.Max(Width, 40), Math.Max(Height, 20));
-            if (Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(r)))
+            if (_settings.WidgetMonitor is null)
             {
-                Location = new Point(x, y);
-                KeepOnScreen();
-                return;
+                _settings.WidgetMonitor = WidgetMonitor.From(home);
+                _settings.Save();
             }
+            // Cały ekran monitora (nie tylko obszar roboczy) – widget wolno postawić także na pasku zadań.
+            target = WidgetPlacement.Locate(new Point(_settings.WidgetX!.Value, _settings.WidgetY!.Value),
+                _settings.WidgetMonitor, home.Bounds, Size);
         }
-        var wa = Screen.PrimaryScreen!.WorkingArea;
-        Location = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
+        else
+        {
+            var wa = Screen.PrimaryScreen!.WorkingArea;
+            target = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
+        }
+        if (Location != target)
+            Location = target;
     }
 
     /// <summary>Przywraca domyślne położenie (prawy dolny róg ekranu głównego) i zapomina zapisane.</summary>
@@ -817,7 +836,8 @@ public sealed class WidgetForm : Form
     {
         _settings.WidgetX = null;
         _settings.WidgetY = null;
-        PlaceInitially();
+        _settings.WidgetMonitor = null;
+        PlaceWidget();
         _settings.Save();
     }
 
@@ -829,8 +849,11 @@ public sealed class WidgetForm : Form
         ReleaseCapture();
         // Pętla przeciągania systemu – wraca dopiero po puszczeniu przycisku.
         _dragging = true;
+        var before = Location;
         try { SendMessage(Handle, 0xA1 /* WM_NCLBUTTONDOWN */, 0x2 /* HTCAPTION */, 0); }
         finally { _dragging = false; }
+        if (Location == before)
+            return; // samo kliknięcie – nie utrwalaj miejsca zastępczego (np. gdy monitor widgetu jest odłączony)
         FinishDrag();
         _settings.Save();
     }
@@ -843,10 +866,14 @@ public sealed class WidgetForm : Form
     /// </summary>
     private void FinishDrag()
     {
-        var b = Screen.FromRectangle(Bounds).Bounds;
-        _settings.WidgetX = Math.Max(b.Left, Math.Min(Left, b.Right - Width));
-        _settings.WidgetY = Math.Max(b.Top, Math.Min(Top, b.Bottom - Height));
-        KeepOnScreen();
+        if (WidgetPlacement.MostlyOn(Bounds, WidgetPlacement.Connected()) is { } home)
+        {
+            var b = home.Bounds;
+            _settings.WidgetX = Math.Max(b.Left, Math.Min(Left, b.Right - Width));
+            _settings.WidgetY = Math.Max(b.Top, Math.Min(Top, b.Bottom - Height));
+            _settings.WidgetMonitor = WidgetMonitor.From(home);
+        }
+        PlaceWidget();
     }
 
     protected override void OnPaint(PaintEventArgs e)
